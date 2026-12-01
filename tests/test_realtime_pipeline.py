@@ -686,5 +686,108 @@ class TestDownstreamTypeDetection(unittest.TestCase):
             node._after_target(123, 2.0)
 
 
+class RecordingProgressManager:
+    """Stands in for ProgressManager at the Node boundary: records what the node reports."""
+
+    def __init__(self):
+        self.calls: list[dict] = []
+
+    def update_progress(self, **kwargs):
+        self.calls.append(kwargs)
+
+
+class TestDiscardCounting(unittest.TestCase):
+    """`xx/yy` of the progress display: data cleaned up without any downstream using it / all produced data"""
+
+    def setUp(self):
+        self.upstream = Node(target=lambda: "dummy", wait_on_no_upstream="ignore")
+        self.downstream_a = Node(target=simple_processor, wait_on_no_upstream="ignore")
+        self.downstream_b = Node(target=simple_processor, wait_on_no_upstream="ignore")
+        self.downstream_a.subscribe_to(self.upstream)
+        for t in (1.0, 2.0, 3.0, 4.0, 5.0):
+            self.upstream._data[t] = f"data_{t}"
+
+    def test_data_skipped_by_alignment_is_discarded(self):
+        # downstream jumps straight to 2.0, so 1.0 was never used by anyone
+        self.upstream._give_data(2.0, self.downstream_a)
+        self.upstream._cleanup_old_data()
+        self.assertEqual(self.upstream._discarded_count, 1)
+
+    def test_data_used_by_every_downstream_is_not_discarded(self):
+        self.upstream._give_data(1.0, self.downstream_a)
+        self.upstream._give_data(2.0, self.downstream_a)
+        self.upstream._cleanup_old_data()
+        self.assertEqual(self.upstream._discarded_count, 0)
+
+    def test_data_used_by_only_one_of_two_downstreams_is_not_discarded(self):
+        # A is far ahead and took 3.0 first. B takes 2.0 afterwards, so the
+        # insertion order of used timestamps (3.0, 2.0) is not sorted.
+        self.downstream_b.subscribe_to(self.upstream)
+        self.upstream._give_data(3.0, self.downstream_a)
+        self.upstream._give_data(2.0, self.downstream_b)
+        self.upstream._cleanup_old_data()  # removes 1.0 and 2.0; only 1.0 was never used
+        self.assertEqual(self.upstream._discarded_count, 1)
+
+    def test_data_given_to_two_downstreams_is_counted_as_used_once(self):
+        self.downstream_b.subscribe_to(self.upstream)
+        self.upstream._give_data(2.0, self.downstream_a)
+        self.upstream._give_data(2.0, self.downstream_b)
+        self.upstream._cleanup_old_data()  # 1.0 discarded, 2.0 used
+        self.assertEqual(self.upstream._discarded_count, 1)
+        # A stale duplicate of 2.0 must not confuse later rounds
+        self.upstream._give_data(4.0, self.downstream_a)
+        self.upstream._give_data(4.0, self.downstream_b)
+        self.upstream._cleanup_old_data()  # 3.0 discarded, 4.0 used
+        self.assertEqual(self.upstream._discarded_count, 2)
+
+    def test_node_without_downstream_never_discards(self):
+        node = Node(target=lambda: "x", wait_on_no_upstream="ignore")
+        for t in (1.0, 2.0, 3.0):
+            node._after_target("x", t)
+        self.assertEqual(node._produced_count, 3)
+        self.assertEqual(node._discarded_count, 0)
+
+    def test_produced_count_counts_every_result(self):
+        self.upstream._after_target("a", 10.0)
+        self.upstream._after_target("b", 11.0)
+        self.assertEqual(self.upstream._produced_count, 2)
+
+    def test_counts_and_duration_are_reported_to_progress_manager(self):
+        pm = RecordingProgressManager()
+        node = Node(target=lambda: "x", wait_on_no_upstream="ignore")
+        node.progress_manager = pm
+        node._after_target("x", 1.0)
+        self.assertEqual(len(pm.calls), 1)
+        self.assertIs(pm.calls[0]["node"], node)
+        self.assertEqual(pm.calls[0]["process_timestamp"], 1.0)
+        self.assertEqual(pm.calls[0]["produced_count"], 1)
+        self.assertEqual(pm.calls[0]["discarded_count"], 0)
+
+
+class TestProcessDuration(unittest.TestCase):
+    """The time `target` takes per datum, excluding time waiting for upstream"""
+
+    def test_duration_covers_only_work_between_before_and_after_target(self):
+        pm = RecordingProgressManager()
+        node = Node(target=lambda: "x", wait_on_no_upstream="ignore")
+        node.progress_manager = pm
+
+        time.sleep(0.3)  # waiting for upstream must not be counted
+        _, timestamp = node._before_target()
+        time.sleep(0.1)  # the actual work
+        node._after_target("x", timestamp)
+
+        duration = pm.calls[0]["process_duration"]
+        self.assertGreaterEqual(duration, 0.1)
+        self.assertLess(duration, 0.25)
+
+    def test_duration_is_none_when_before_target_was_skipped(self):
+        pm = RecordingProgressManager()
+        node = Node(target=lambda: "x", wait_on_no_upstream="ignore")
+        node.progress_manager = pm
+        node._after_target("x", 1.0)
+        self.assertIsNone(pm.calls[0]["process_duration"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,3 +1,9 @@
+## v0.6.0 (2026-12-01)
+
+### Feat
+
+- **progress**: show discard ratio and processing time, export to CSV
+
 ## v0.5.3 (2026-01-14)
 
 ### Fix

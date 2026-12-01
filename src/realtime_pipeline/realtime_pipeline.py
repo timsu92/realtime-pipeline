@@ -1,3 +1,4 @@
+import heapq
 import logging
 import threading
 import time
@@ -83,6 +84,16 @@ class Node(Generic[Unpack[UpstreamT], DownstreamT], threading.Thread):
         self._data_lock = rwlock.RWLockFair()
         self._data = SortedDict[Timestamp, DownstreamT]()
         self._new_data_available = threading.Event()
+
+        # Statistics reported to the progress manager.
+        self._produced_count = 0
+        self._discarded_count = 0
+        self._used_data_time: list[
+            Timestamp
+        ] = []  # min-heap of timestamps of data that
+        # has been used by downstream nodes
+        self._used_data_time_lock = threading.Lock()
+        self._process_start: Optional[float] = None
 
         # node connections
         self._last_downstream_gots: dict[Node, Timestamp] = {}
@@ -206,6 +217,10 @@ class Node(Generic[Unpack[UpstreamT], DownstreamT], threading.Thread):
     def _give_data(self, timestamp: Timestamp, subscriber: "Node") -> DownstreamT:
         # thread-safe
         data = self._data[timestamp]
+        # Mark as used *before* advancing the downstream's position: cleanup treats
+        # everything up to the minimum position as final, and must already see the mark.
+        with self._used_data_time_lock:
+            heapq.heappush(self._used_data_time, timestamp)
         self._last_downstream_gots[subscriber] = timestamp
         return data
 
@@ -309,15 +324,37 @@ class Node(Generic[Unpack[UpstreamT], DownstreamT], threading.Thread):
         with self._data_lock.gen_wlock():
             threshold = min(self._last_downstream_gots.values())
             while len(self._data) > 0 and self._data.keys()[0] <= threshold:
-                self._data.popitem(0)
+                timestamp, _ = self._data.popitem(0)
+                if not self._pop_used_mark(timestamp):
+                    self._discarded_count += 1
+
+    def _pop_used_mark(self, timestamp: Timestamp) -> bool:
+        """Removes used marks up to `timestamp`. Returns whether `timestamp` itself was used.
+
+        Data is cleaned up in ascending order, so any mark below `timestamp` is stale.
+        """
+        used = False
+        with self._used_data_time_lock:
+            heap = self._used_data_time
+            while heap and heap[0] <= timestamp:
+                used = heapq.heappop(heap) == timestamp or used
+        return used
 
     def _before_target(self):
         datas, min_of_latests = self._get_from_upstream()
         if self.check_upstream_types:
             self._check_data_matches_expected_upstream(datas)
+        # Processing time starts only now, so waiting for upstream is not counted
+        self._process_start = time.perf_counter()
         return datas, min_of_latests
 
     def _after_target(self, result: DownstreamT, timestamp: Timestamp):
+        process_duration = (
+            None
+            if self._process_start is None
+            else time.perf_counter() - self._process_start
+        )
+        self._process_start = None
         if self.check_downstream_type:
             expected_downstream = self._expected_downstream
             if expected_downstream is not None:
@@ -330,11 +367,16 @@ class Node(Generic[Unpack[UpstreamT], DownstreamT], threading.Thread):
                         f"Type check failed: {e}"
                     ) from e
         self._data[timestamp] = result
+        self._produced_count += 1
         self._new_data_available.set()
         self._cleanup_old_data()
         if self.progress_manager:
             self.progress_manager.update_progress(
-                node=self, process_timestamp=timestamp
+                node=self,
+                process_timestamp=timestamp,
+                process_duration=process_duration,
+                produced_count=self._produced_count,
+                discarded_count=self._discarded_count,
             )
 
     # Retrieve data from upstream, process it, and clean up outdated data

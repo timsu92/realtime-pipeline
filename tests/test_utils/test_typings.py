@@ -1,8 +1,9 @@
 import unittest
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Optional, Union
 
 from realtime_pipeline import Node
 from realtime_pipeline.utils.typings import (
+    is_type_compatible,
     node_downstream_from_class,
     node_downstream_from_instance,
     node_upstream_from_class,
@@ -101,3 +102,39 @@ class TestTyping(unittest.TestCase):
         generic_node = Node()
         downstream = node_downstream_from_instance(generic_node)
         self.assertIsNone(downstream)
+
+
+class TestIsTypeCompatibleUnions(unittest.TestCase):
+    """`X | None` (PEP 604) and `Optional[X]` / `Union[X, None]` must behave alike.
+
+    On Python 3.11-3.13 ``get_origin(int | None)`` is ``types.UnionType`` while
+    ``get_origin(Optional[int])`` is ``typing.Union``; they only became the same
+    object in Python 3.14.
+    """
+
+    UNION_SPELLINGS = (
+        ("pep604", int | None),
+        ("optional", Optional[int]),
+        ("union", Union[int, None]),
+    )
+
+    def test_concrete_is_compatible_with_union_expected(self):
+        for name, expected in self.UNION_SPELLINGS:
+            with self.subTest(expected=name):
+                self.assertTrue(is_type_compatible(int, expected))
+
+    def test_unrelated_type_is_not_compatible_with_union_expected(self):
+        for name, expected in self.UNION_SPELLINGS:
+            with self.subTest(expected=name):
+                self.assertFalse(is_type_compatible(str, expected))
+
+    def test_union_actual_is_not_compatible_with_concrete_expected(self):
+        for name, actual in self.UNION_SPELLINGS:
+            with self.subTest(actual=name):
+                self.assertFalse(is_type_compatible(actual, int))
+
+    def test_union_actual_is_compatible_with_union_expected(self):
+        for actual_name, actual in self.UNION_SPELLINGS:
+            for expected_name, expected in self.UNION_SPELLINGS:
+                with self.subTest(actual=actual_name, expected=expected_name):
+                    self.assertTrue(is_type_compatible(actual, expected))

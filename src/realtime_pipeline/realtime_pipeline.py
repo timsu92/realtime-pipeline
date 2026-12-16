@@ -5,22 +5,20 @@ import time
 import weakref
 from bisect import bisect_left
 from functools import cached_property
+from collections.abc import Callable, Iterable, Mapping
 from typing import (
     TYPE_CHECKING,
     Any,
-    Callable,
     Generic,
-    Iterable,
     Literal,
-    Mapping,
-    Optional,
+    TypeAlias,
     TypeVar,
+    TypeVarTuple,
 )
 
 from deprecation import deprecated
 from readerwriterlock import rwlock
 from sortedcontainers import SortedDict
-from typing_extensions import TypeAlias, TypeVarTuple, Unpack
 
 if TYPE_CHECKING:
     from realtime_pipeline.manager.progress import ProgressManager
@@ -39,20 +37,21 @@ UpstreamT = TypeVarTuple("UpstreamT")
 DownstreamT = TypeVar("DownstreamT")
 
 
-class Node(Generic[Unpack[UpstreamT], DownstreamT], threading.Thread):
+class Node(Generic[*UpstreamT, DownstreamT], threading.Thread):
     def __init__(
         self,
         acceptable_time_bias=1.5,
-        target: Optional[Callable[[Unpack[UpstreamT]], DownstreamT]] = None,
+        target: Callable[[*UpstreamT], DownstreamT] | None = None,
         args: Iterable[Any] = (),
-        kwargs: Optional[Mapping[str, Any]] = None,
+        kwargs: Mapping[str, Any] | None = None,
         *,
-        name: Optional[str] = None,
-        daemon: Optional[bool] = None,
-        progress_manager: Optional["ProgressManager"] = None,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: "ProgressManager | None" = None,
         wait_on_no_upstream: Literal[
             True, "warn_once", "warn_always", "ignore", "error"
-        ] = None,  # for deprecation in the future
+        ]
+        | None = None,  # for deprecation in the future
         check_upstream_types: bool = True,
         check_downstream_type: bool = False,
     ) -> None:
@@ -93,7 +92,7 @@ class Node(Generic[Unpack[UpstreamT], DownstreamT], threading.Thread):
         ] = []  # min-heap of timestamps of data that
         # has been used by downstream nodes
         self._used_data_time_lock = threading.Lock()
-        self._process_start: Optional[float] = None
+        self._process_start: float | None = None
 
         # node connections
         self._last_downstream_gots: dict[Node, Timestamp] = {}
@@ -133,12 +132,12 @@ class Node(Generic[Unpack[UpstreamT], DownstreamT], threading.Thread):
         return node_downstream_from_instance(self)
 
     @property
-    def progress_manager(self) -> Optional["ProgressManager"]:
+    def progress_manager(self) -> "ProgressManager | None":
         """Get the progress manager, if still alive"""
         return self._progress_manager_ref() if self._progress_manager_ref else None
 
     @progress_manager.setter
-    def progress_manager(self, value: Optional["ProgressManager"]) -> None:
+    def progress_manager(self, value: "ProgressManager | None") -> None:
         """Set the progress manager using weak reference"""
         self._progress_manager_ref = weakref.ref(value) if value else None
 
@@ -224,7 +223,7 @@ class Node(Generic[Unpack[UpstreamT], DownstreamT], threading.Thread):
         self._last_downstream_gots[subscriber] = timestamp
         return data
 
-    def _get_from_upstream(self) -> tuple[tuple[Unpack[UpstreamT]], Timestamp]:
+    def _get_from_upstream(self) -> tuple[tuple[*UpstreamT], Timestamp]:
         while True:
             # The timestamps of processed data available from upstream nodes
             availables = [up._query_availables(self) for up in self._upstreams]
@@ -299,7 +298,7 @@ class Node(Generic[Unpack[UpstreamT], DownstreamT], threading.Thread):
             )
             return datas, min_of_latests
 
-    def _check_data_matches_expected_upstream(self, data: tuple[Unpack[UpstreamT]]):
+    def _check_data_matches_expected_upstream(self, data: tuple[*UpstreamT]):
         """
         Runtime check that the received data from all upstreams matches the expected upstream types.
         """

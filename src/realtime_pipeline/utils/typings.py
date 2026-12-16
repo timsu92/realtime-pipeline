@@ -79,7 +79,7 @@ def is_type_compatible(actual_type: type, expected_type: type) -> bool:
 
 def _find_param_tuple_from_class(
     cls: type, target_type: type
-) -> Optional[tuple[Any, ...]]:
+) -> tuple[Any, ...] | None:
     """
     Return the tuple of type arguments used to specialize targetType in cls's bases.
     e.g. for class Child(Parent[int, str]): return (int, str).

@@ -114,8 +114,9 @@ class TestIsTypeCompatibleUnions(unittest.TestCase):
 
     UNION_SPELLINGS = (
         ("pep604", int | None),
-        ("optional", Optional[int]),
-        ("union", Union[int, None]),
+        # Legacy spellings are kept on purpose: this class checks they still work.
+        ("optional", Optional[int]),  # noqa: UP045
+        ("union", Union[int, None]),  # noqa: UP007
     )
 
     def test_concrete_is_compatible_with_union_expected(self):

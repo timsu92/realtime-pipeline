@@ -518,7 +518,6 @@ dependencies = [
     { name = "readerwriterlock" },
     { name = "sortedcontainers" },
     { name = "typeguard" },
-    { name = "typing-extensions" },
 ]
 
 [package.optional-dependencies]
@@ -543,7 +542,6 @@ requires-dist = [
     { name = "rich", marker = "extra == 'progress'", specifier = ">=14.1.0" },
     { name = "sortedcontainers", specifier = ">=2.4.0" },
     { name = "typeguard", specifier = ">=4.4.4" },
-    { name = "typing-extensions", specifier = ">=4.14.1" },
 ]
 provides-extras = ["progress"]
 

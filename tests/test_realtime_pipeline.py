@@ -3,7 +3,6 @@ import threading
 import time
 import unittest
 from random import randint
-from typing import Optional
 
 from realtime_pipeline import Node
 
@@ -500,12 +499,12 @@ class TestSubscribeToWithTypeChecking(unittest.TestCase):
 
         pass
 
-    class ProcessorOptionalInt(Node[Optional[int], str]):
+    class ProcessorOptionalInt(Node[int | None, str]):
         """Expects Optional[int] as upstream, outputs str"""
 
         pass
 
-    class SourceOptionalInt(Node[None, Optional[int]]):
+    class SourceOptionalInt(Node[None, int | None]):
         """Outputs Optional[int] type"""
 
         pass
@@ -668,7 +667,7 @@ class TestDownstreamTypeDetection(unittest.TestCase):
         """Test that Optional[str] accepts both str and None values"""
 
         # Create a node that outputs Optional[str]
-        class NodeWithOptionalDownstream(Node[int, Optional[str]]):
+        class NodeWithOptionalDownstream(Node[int, str | None]):
             pass
 
         node = NodeWithOptionalDownstream(check_downstream_type=True)

@@ -39,7 +39,7 @@ UpstreamT = TypeVarTuple("UpstreamT")
 DownstreamT = TypeVar("DownstreamT")
 
 
-class Node(Generic[*UpstreamT, DownstreamT], threading.Thread):
+class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
     def __init__(
         self,
         acceptable_time_bias=1.5,
@@ -382,7 +382,9 @@ class Node(Generic[*UpstreamT, DownstreamT], threading.Thread):
     # Retrieve data from upstream, process it, and clean up outdated data
     def run(self):
         if not callable(self.target):
-            raise ValueError(
+            # Kept as ValueError (not TypeError) so existing `except ValueError`
+            # handlers keep working.
+            raise ValueError(  # noqa: TRY004
                 "Target must be a callable function when initializing or `run` must be overridden."
             )
         while True:

@@ -4,23 +4,21 @@ import threading
 import time
 import weakref
 from bisect import bisect_left
+from collections.abc import Callable, Iterable, Mapping
 from functools import cached_property
 from typing import (
     TYPE_CHECKING,
     Any,
-    Callable,
     Generic,
-    Iterable,
     Literal,
-    Mapping,
-    Optional,
+    TypeAlias,
     TypeVar,
+    TypeVarTuple,
 )
 
 from deprecation import deprecated
 from readerwriterlock import rwlock
 from sortedcontainers import SortedDict
-from typing_extensions import TypeAlias, TypeVarTuple, Unpack
 
 if TYPE_CHECKING:
     from realtime_pipeline.manager.progress import ProgressManager
@@ -33,26 +31,29 @@ from realtime_pipeline.utils.typings import (
     node_upstream_from_instance,
 )
 
+logger = logging.getLogger(__name__)
+
 Timestamp: TypeAlias = float
 
 UpstreamT = TypeVarTuple("UpstreamT")
 DownstreamT = TypeVar("DownstreamT")
 
 
-class Node(Generic[Unpack[UpstreamT], DownstreamT], threading.Thread):
+class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
     def __init__(
         self,
         acceptable_time_bias=1.5,
-        target: Optional[Callable[[Unpack[UpstreamT]], DownstreamT]] = None,
+        target: Callable[[*UpstreamT], DownstreamT] | None = None,
         args: Iterable[Any] = (),
-        kwargs: Optional[Mapping[str, Any]] = None,
+        kwargs: Mapping[str, Any] | None = None,
         *,
-        name: Optional[str] = None,
-        daemon: Optional[bool] = None,
-        progress_manager: Optional["ProgressManager"] = None,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: "ProgressManager | None" = None,
         wait_on_no_upstream: Literal[
             True, "warn_once", "warn_always", "ignore", "error"
-        ] = None,  # for deprecation in the future
+        ]
+        | None = None,  # for deprecation in the future
         check_upstream_types: bool = True,
         check_downstream_type: bool = False,
     ) -> None:
@@ -93,7 +94,7 @@ class Node(Generic[Unpack[UpstreamT], DownstreamT], threading.Thread):
         ] = []  # min-heap of timestamps of data that
         # has been used by downstream nodes
         self._used_data_time_lock = threading.Lock()
-        self._process_start: Optional[float] = None
+        self._process_start: float | None = None
 
         # node connections
         self._last_downstream_gots: dict[Node, Timestamp] = {}
@@ -105,7 +106,7 @@ class Node(Generic[Unpack[UpstreamT], DownstreamT], threading.Thread):
         self.check_downstream_type = check_downstream_type
         # TODO: deprecate this in future releases
         if wait_on_no_upstream is None:
-            logging.warning(
+            logger.warning(
                 DeprecationWarning(
                     "`wait_on_no_upstream` should be set explicitly.\n"
                     "Currently defaulting to `error`, but will be `True` in future releases."
@@ -133,12 +134,12 @@ class Node(Generic[Unpack[UpstreamT], DownstreamT], threading.Thread):
         return node_downstream_from_instance(self)
 
     @property
-    def progress_manager(self) -> Optional["ProgressManager"]:
+    def progress_manager(self) -> "ProgressManager | None":
         """Get the progress manager, if still alive"""
         return self._progress_manager_ref() if self._progress_manager_ref else None
 
     @progress_manager.setter
-    def progress_manager(self, value: Optional["ProgressManager"]) -> None:
+    def progress_manager(self, value: "ProgressManager | None") -> None:
         """Set the progress manager using weak reference"""
         self._progress_manager_ref = weakref.ref(value) if value else None
 
@@ -166,17 +167,16 @@ class Node(Generic[Unpack[UpstreamT], DownstreamT], threading.Thread):
                 # Only perform type checking if this node has expected upstream types
                 if expected_upstream is not None:
                     upstream_output_type = node_downstream_from_instance(upstream_node)
-                    # Only check if upstream node has defined output type
-                    if upstream_output_type is not None:
-                        # Check if upstream output type is compatible with any expected upstream type
-                        if not any(
-                            is_type_compatible(upstream_output_type, expected_type)
-                            for expected_type in expected_upstream
-                        ):
-                            raise ValueError(
-                                f"Node {upstream_node} outputs type {upstream_output_type}, "
-                                f"but {self} expects types {expected_upstream}"
-                            )
+                    # Only check if upstream node has defined output type, and that
+                    # it is compatible with any expected upstream type
+                    if upstream_output_type is not None and not any(
+                        is_type_compatible(upstream_output_type, expected_type)
+                        for expected_type in expected_upstream
+                    ):
+                        raise ValueError(
+                            f"Node {upstream_node} outputs type {upstream_output_type}, "
+                            f"but {self} expects types {expected_upstream}"
+                        )
 
             upstream_node._last_downstream_gots[self] = -1
             self._upstreams.append(upstream_node)
@@ -224,7 +224,7 @@ class Node(Generic[Unpack[UpstreamT], DownstreamT], threading.Thread):
         self._last_downstream_gots[subscriber] = timestamp
         return data
 
-    def _get_from_upstream(self) -> tuple[tuple[Unpack[UpstreamT]], Timestamp]:
+    def _get_from_upstream(self) -> tuple[tuple[*UpstreamT], Timestamp]:
         while True:
             # The timestamps of processed data available from upstream nodes
             availables = [up._query_availables(self) for up in self._upstreams]
@@ -240,11 +240,11 @@ class Node(Generic[Unpack[UpstreamT], DownstreamT], threading.Thread):
                         self.wait_on_no_upstream == "warn_once"
                         and not self.__warn_no_upstream_shown
                     ) or self.wait_on_no_upstream == "warn_always":
-                        logging.warning(RuntimeWarning(msg))
+                        logger.warning(RuntimeWarning(msg))
                         self.__warn_no_upstream_shown = True
                     elif self.wait_on_no_upstream == "ignore":
                         # No data available, return empty data with current timestamp
-                        return (tuple(), time.time())
+                        return ((), time.time())
                     # Both warning and True will wait for upstream data
                     self._has_upstreams_event.wait()
                     continue
@@ -258,7 +258,7 @@ class Node(Generic[Unpack[UpstreamT], DownstreamT], threading.Thread):
                         self.wait_on_no_upstream == "warn_once"
                         and not self.__warn_no_upstream_shown
                     ) or self.wait_on_no_upstream == "warn_always":
-                        logging.warning(RuntimeWarning(msg))
+                        logger.warning(RuntimeWarning(msg))
                         self.__warn_no_upstream_shown = True
                     if len(self._upstreams) == 0:
                         self._has_upstreams_event.wait()
@@ -267,7 +267,7 @@ class Node(Generic[Unpack[UpstreamT], DownstreamT], threading.Thread):
                     continue
                 elif self.wait_on_no_upstream == "ignore" and len(availables) == 0:
                     # No data available, return empty data with current timestamp
-                    return (tuple(), time.time())
+                    return ((), time.time())
             # if len(availables) == len(self._expected_upstream) or ignore with some data available, proceed normally
 
             ### Process normally ###
@@ -299,7 +299,7 @@ class Node(Generic[Unpack[UpstreamT], DownstreamT], threading.Thread):
             )
             return datas, min_of_latests
 
-    def _check_data_matches_expected_upstream(self, data: tuple[Unpack[UpstreamT]]):
+    def _check_data_matches_expected_upstream(self, data: tuple[*UpstreamT]):
         """
         Runtime check that the received data from all upstreams matches the expected upstream types.
         """
@@ -382,7 +382,9 @@ class Node(Generic[Unpack[UpstreamT], DownstreamT], threading.Thread):
     # Retrieve data from upstream, process it, and clean up outdated data
     def run(self):
         if not callable(self.target):
-            raise ValueError(
+            # Kept as ValueError (not TypeError) so existing `except ValueError`
+            # handlers keep working.
+            raise ValueError(  # noqa: TRY004
                 "Target must be a callable function when initializing or `run` must be overridden."
             )
         while True:

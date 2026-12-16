@@ -6,7 +6,7 @@ authors = [
     { name = "timsu92", email = "33785401+timsu92@users.noreply.github.com" },
 ]
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 classifiers = [
@@ -17,8 +17,6 @@ classifiers = [
     "License :: OSI Approved :: Apache Software License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3 :: Only",
-    "Programming Language :: Python :: 3.9",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -31,7 +29,6 @@ dependencies = [
     "deprecation>=2.1.0",
     "readerwriterlock>=1.0.9",
     "sortedcontainers>=2.4.0",
-    "typing-extensions>=4.14.1",
     "typeguard>=4.4.4",
 ]
 
@@ -56,7 +53,7 @@ build-backend = "uv_build"
 dev = [
     "commitizen>=4.8.3",
     "pre-commit>=3.2.0",
-    "ruff>=0.12.5",
+    "ruff>=0.17.7",
     "vermin>=1.6.0",
     "sortedcontainers-stubs>=2.4.3",
     "realtime-pipeline[progress]",

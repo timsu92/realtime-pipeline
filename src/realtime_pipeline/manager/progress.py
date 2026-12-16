@@ -10,7 +10,8 @@ import time
 from bisect import bisect
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import IO, TYPE_CHECKING, Any, Optional, Type, Union
+from types import TracebackType
+from typing import IO, TYPE_CHECKING, Any
 
 try:
     from rich.progress import BarColumn, Progress, TaskID, TextColumn
@@ -21,8 +22,6 @@ except ImportError as e:
     ) from e
 
 if TYPE_CHECKING:
-    from types import TracebackType
-
     from realtime_pipeline.realtime_pipeline import Node
 
 
@@ -44,11 +43,11 @@ class _NodeInfo:
     task_id: TaskID
     timestamp: list[float]
     # Processing durations (seconds) aligned with `timestamp`; None if not measured
-    durations: list[Optional[float]] = field(default_factory=list)
+    durations: list[float | None] = field(default_factory=list)
 
 
 class ProgressManager:
-    def __init__(self, csv_path: Union[str, "os.PathLike[str]", None] = None) -> None:
+    def __init__(self, csv_path: str | os.PathLike[str] | None = None) -> None:
         """Tracks the progress of nodes on screen.
 
         Args:
@@ -65,11 +64,11 @@ class ProgressManager:
                 f"Refusing to overwrite existing progress CSV: {self._csv_path}"
             )
         self._csv_created = False  # whether this manager has created the file already
-        self._csv_file: Optional[IO[str]] = None
-        self._csv_writer: Optional[Any] = None
+        self._csv_file: IO[str] | None = None
+        self._csv_writer: Any | None = None
         self._csv_lock = threading.Lock()
 
-        self._nodes_info: dict[tuple[str, "Node"], _NodeInfo] = {}
+        self._nodes_info: dict[tuple[str, Node], _NodeInfo] = {}
         self._progress = Progress(
             TextColumn("[bold blue]{task.description}"),
             BarColumn(bar_width=20),
@@ -88,7 +87,7 @@ class ProgressManager:
         self._render_lock = threading.Lock()
         self._start_time = time.time()
 
-    def add_node(self, node: "Node", name: Optional[str] = None):
+    def add_node(self, node: "Node", name: str | None = None):
         if name is None:
             name = node.name
         task_id = self._progress.add_task(  # There's an RLock in Rich already
@@ -104,7 +103,7 @@ class ProgressManager:
             self._nodes_info[(name, node)] = _NodeInfo(task_id=task_id, timestamp=[])
         node.progress_manager = self
 
-    def remove_node(self, node: "Node", name: Optional[str] = None):
+    def remove_node(self, node: "Node", name: str | None = None):
         if name is None:
             name = node.name
 
@@ -127,10 +126,10 @@ class ProgressManager:
     def update_progress(
         self,
         *,
-        name: Optional[str] = None,
+        name: str | None = None,
         node: "Node",
         process_timestamp: float,
-        process_duration: Optional[float] = None,
+        process_duration: float | None = None,
         produced_count: int = 0,
         discarded_count: int = 0,
     ):
@@ -250,7 +249,9 @@ class ProgressManager:
         # "x" refuses to touch a file that appeared after construction.
         # Restarting the same manager keeps what it has written so far.
         mode = "a" if self._csv_created else "x"
-        file = open(self._csv_path, mode, newline="", encoding="utf-8")
+        # Not a `with` block: the file stays open for the manager's lifetime and
+        # is closed in `_close_csv`.
+        file = open(self._csv_path, mode, newline="", encoding="utf-8")  # noqa: SIM115
         self._csv_created = True
         writer = csv.writer(file)
         if mode == "x":
@@ -294,8 +295,8 @@ class ProgressManager:
 
     def __exit__(
         self,
-        exc_type: Optional[Type[BaseException]],
-        exc_val: Optional[BaseException],
-        exc_tb: Optional["TracebackType"],
+        exc_type: type[BaseException] | None,
+        exc_val: BaseException | None,
+        exc_tb: TracebackType | None,
     ):
         self.stop()

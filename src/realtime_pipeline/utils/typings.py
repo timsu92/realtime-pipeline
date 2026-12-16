@@ -1,5 +1,15 @@
 import inspect
-from typing import Any, Optional, Union, get_args, get_origin
+from types import UnionType
+from typing import Any, Union, get_args, get_origin
+
+
+def _is_union_origin(origin: Any) -> bool:
+    """Whether ``origin`` (from ``get_origin``) denotes a union type.
+
+    ``Optional[X]`` / ``Union[X, Y]`` report ``typing.Union`` while ``X | Y``
+    reports ``types.UnionType`` on Python 3.11-3.13 (they are unified in 3.14).
+    """
+    return origin is Union or origin is UnionType
 
 
 def is_type_compatible(actual_type: type, expected_type: type) -> bool:
@@ -27,7 +37,7 @@ def is_type_compatible(actual_type: type, expected_type: type) -> bool:
 
     # Check if expected_type is Optional (Union with None)
     expected_origin = get_origin(expected_type)
-    if expected_origin is Union:
+    if _is_union_origin(expected_origin):
         expected_args = get_args(expected_type)
         # Optional[X] is Union[X, None] or Union[X, type(None)]
         # Check if actual_type is one of the non-None types in the Union
@@ -40,11 +50,11 @@ def is_type_compatible(actual_type: type, expected_type: type) -> bool:
 
     # Check if actual_type is Optional (Union with None)
     actual_origin = get_origin(actual_type)
-    if actual_origin is Union:
+    if _is_union_origin(actual_origin):
         actual_args = get_args(actual_type)
         # If actual is Optional but expected is concrete, not compatible
         # (Optional[int] cannot be used where int is expected, might be None)
-        if type(None) in actual_args and expected_origin is not Union:
+        if type(None) in actual_args and not _is_union_origin(expected_origin):
             return False
 
     # Generic type compatibility: if both have the same origin, consider them compatible
@@ -53,23 +63,26 @@ def is_type_compatible(actual_type: type, expected_type: type) -> bool:
 
     # Currently, there's no nice way to deep check generic parameters for full compatibility
     # NDArray[np.uint8] vs NDArray[str] would still be considered compatible here
-    if actual_origin is not None and expected_origin is not None:
-        if actual_origin == expected_origin:
-            return True
+    if (
+        actual_origin is not None
+        and expected_origin is not None
+        and actual_origin == expected_origin
+    ):
+        return True
 
     # If actual_type has a generic origin but expected_type doesn't,
     # check if the origin matches the expected_type
     # e.g., NDArray[np.uint8] (origin: ndarray) is compatible with ndarray
-    if actual_origin is not None and expected_origin is None:
-        if actual_origin == expected_type:
-            return True
-
-    return False
+    return (
+        actual_origin is not None
+        and expected_origin is None
+        and actual_origin == expected_type
+    )
 
 
 def _find_param_tuple_from_class(
     cls: type, target_type: type
-) -> Optional[tuple[Any, ...]]:
+) -> tuple[Any, ...] | None:
     """
     Return the tuple of type arguments used to specialize targetType in cls's bases.
     e.g. for class Child(Parent[int, str]): return (int, str).

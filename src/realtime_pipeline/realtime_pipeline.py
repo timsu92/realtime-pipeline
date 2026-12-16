@@ -31,6 +31,8 @@ from realtime_pipeline.utils.typings import (
     node_upstream_from_instance,
 )
 
+logger = logging.getLogger(__name__)
+
 Timestamp: TypeAlias = float
 
 UpstreamT = TypeVarTuple("UpstreamT")
@@ -104,7 +106,7 @@ class Node(Generic[*UpstreamT, DownstreamT], threading.Thread):
         self.check_downstream_type = check_downstream_type
         # TODO: deprecate this in future releases
         if wait_on_no_upstream is None:
-            logging.warning(
+            logger.warning(
                 DeprecationWarning(
                     "`wait_on_no_upstream` should be set explicitly.\n"
                     "Currently defaulting to `error`, but will be `True` in future releases."
@@ -238,7 +240,7 @@ class Node(Generic[*UpstreamT, DownstreamT], threading.Thread):
                         self.wait_on_no_upstream == "warn_once"
                         and not self.__warn_no_upstream_shown
                     ) or self.wait_on_no_upstream == "warn_always":
-                        logging.warning(RuntimeWarning(msg))
+                        logger.warning(RuntimeWarning(msg))
                         self.__warn_no_upstream_shown = True
                     elif self.wait_on_no_upstream == "ignore":
                         # No data available, return empty data with current timestamp
@@ -256,7 +258,7 @@ class Node(Generic[*UpstreamT, DownstreamT], threading.Thread):
                         self.wait_on_no_upstream == "warn_once"
                         and not self.__warn_no_upstream_shown
                     ) or self.wait_on_no_upstream == "warn_always":
-                        logging.warning(RuntimeWarning(msg))
+                        logger.warning(RuntimeWarning(msg))
                         self.__warn_no_upstream_shown = True
                     if len(self._upstreams) == 0:
                         self._has_upstreams_event.wait()

@@ -1,6 +1,6 @@
 import inspect
 from types import UnionType
-from typing import Any, Optional, Union, get_args, get_origin
+from typing import Any, Union, get_args, get_origin
 
 
 def _is_union_origin(origin: Any) -> bool:
@@ -63,16 +63,22 @@ def is_type_compatible(actual_type: type, expected_type: type) -> bool:
 
     # Currently, there's no nice way to deep check generic parameters for full compatibility
     # NDArray[np.uint8] vs NDArray[str] would still be considered compatible here
-    if actual_origin is not None and expected_origin is not None:
-        if actual_origin == expected_origin:
-            return True
+    if (
+        actual_origin is not None
+        and expected_origin is not None
+        and actual_origin == expected_origin
+    ):
+        return True
 
     # If actual_type has a generic origin but expected_type doesn't,
     # check if the origin matches the expected_type
     # e.g., NDArray[np.uint8] (origin: ndarray) is compatible with ndarray
-    if actual_origin is not None and expected_origin is None:
-        if actual_origin == expected_type:
-            return True
+    if (
+        actual_origin is not None
+        and expected_origin is None
+        and actual_origin == expected_type
+    ):
+        return True
 
     return False
 

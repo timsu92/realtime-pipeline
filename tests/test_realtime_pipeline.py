@@ -375,7 +375,7 @@ class TestNodeIncorrectConnection(unittest.TestCase):
         """Test behavior when there are no upstream nodes and no type hint and ignore"""
         node = Node(target=lambda x: x, wait_on_no_upstream="ignore")
         datas, ts = node._before_target()
-        self.assertEqual(datas, tuple())
+        self.assertEqual(datas, ())
         self.assertIsInstance(ts, float)
 
     def test_no_upstream_no_type_hint_error(self):
@@ -405,7 +405,7 @@ class TestNodeIncorrectConnection(unittest.TestCase):
         """Test behavior when there are no upstream nodes but with type hint and ignore"""
         node = Node[int, int](target=lambda x: x, wait_on_no_upstream="ignore")
         datas, ts = node._before_target()
-        self.assertEqual(datas, tuple())
+        self.assertEqual(datas, ())
         self.assertIsInstance(ts, float)
 
     def test_no_upstream_with_type_hint_error(self):
@@ -467,47 +467,29 @@ class TestSubscribeToWithTypeChecking(unittest.TestCase):
     class SourceInt(Node[None, int]):
         """Outputs int type"""
 
-        pass
-
     class SourceFloat(Node[None, float]):
         """Outputs float type"""
-
-        pass
 
     class SourceStr(Node[None, str]):
         """Outputs str type"""
 
-        pass
-
     class ProcessorIntFloat(Node[int, float, str]):
         """Expects int and float as upstream, outputs str"""
-
-        pass
 
     class ProcessorIntInt(Node[int, int, str]):
         """Expects two ints as upstream, outputs str"""
 
-        pass
-
     class ProcessorInt(Node[int, str]):
         """Expects only int as upstream, outputs str"""
-
-        pass
 
     class ProcessorGeneric(Node):
         """Generic node without type specification"""
 
-        pass
-
     class ProcessorOptionalInt(Node[int | None, str]):
         """Expects Optional[int] as upstream, outputs str"""
 
-        pass
-
     class SourceOptionalInt(Node[None, int | None]):
         """Outputs Optional[int] type"""
-
-        pass
 
     def setUp(self) -> None:
         super().setUp()

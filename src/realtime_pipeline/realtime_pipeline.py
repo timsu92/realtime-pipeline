@@ -4,8 +4,8 @@ import threading
 import time
 import weakref
 from bisect import bisect_left
-from functools import cached_property
 from collections.abc import Callable, Iterable, Mapping
+from functools import cached_property
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -165,17 +165,16 @@ class Node(Generic[*UpstreamT, DownstreamT], threading.Thread):
                 # Only perform type checking if this node has expected upstream types
                 if expected_upstream is not None:
                     upstream_output_type = node_downstream_from_instance(upstream_node)
-                    # Only check if upstream node has defined output type
-                    if upstream_output_type is not None:
-                        # Check if upstream output type is compatible with any expected upstream type
-                        if not any(
-                            is_type_compatible(upstream_output_type, expected_type)
-                            for expected_type in expected_upstream
-                        ):
-                            raise ValueError(
-                                f"Node {upstream_node} outputs type {upstream_output_type}, "
-                                f"but {self} expects types {expected_upstream}"
-                            )
+                    # Only check if upstream node has defined output type, and that
+                    # it is compatible with any expected upstream type
+                    if upstream_output_type is not None and not any(
+                        is_type_compatible(upstream_output_type, expected_type)
+                        for expected_type in expected_upstream
+                    ):
+                        raise ValueError(
+                            f"Node {upstream_node} outputs type {upstream_output_type}, "
+                            f"but {self} expects types {expected_upstream}"
+                        )
 
             upstream_node._last_downstream_gots[self] = -1
             self._upstreams.append(upstream_node)
@@ -243,7 +242,7 @@ class Node(Generic[*UpstreamT, DownstreamT], threading.Thread):
                         self.__warn_no_upstream_shown = True
                     elif self.wait_on_no_upstream == "ignore":
                         # No data available, return empty data with current timestamp
-                        return (tuple(), time.time())
+                        return ((), time.time())
                     # Both warning and True will wait for upstream data
                     self._has_upstreams_event.wait()
                     continue
@@ -266,7 +265,7 @@ class Node(Generic[*UpstreamT, DownstreamT], threading.Thread):
                     continue
                 elif self.wait_on_no_upstream == "ignore" and len(availables) == 0:
                     # No data available, return empty data with current timestamp
-                    return (tuple(), time.time())
+                    return ((), time.time())
             # if len(availables) == len(self._expected_upstream) or ignore with some data available, proceed normally
 
             ### Process normally ###

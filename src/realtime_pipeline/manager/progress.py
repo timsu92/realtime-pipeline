@@ -249,7 +249,9 @@ class ProgressManager:
         # "x" refuses to touch a file that appeared after construction.
         # Restarting the same manager keeps what it has written so far.
         mode = "a" if self._csv_created else "x"
-        file = open(self._csv_path, mode, newline="", encoding="utf-8")
+        # Not a `with` block: the file stays open for the manager's lifetime and
+        # is closed in `_close_csv`.
+        file = open(self._csv_path, mode, newline="", encoding="utf-8")  # noqa: SIM115
         self._csv_created = True
         writer = csv.writer(file)
         if mode == "x":

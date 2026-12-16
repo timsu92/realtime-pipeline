@@ -260,7 +260,7 @@ class TestNodeMultipleToMultiple(unittest.TestCase):
     """Test many-to-many pub/sub relationships and concurrent scenarios"""
 
     def setUp(self):
-        self.upstreams = [Node(target=lambda _: f"up_{i}") for i in range(10)]
+        self.upstreams = [Node(target=lambda _, i=i: f"up_{i}") for i in range(10)]
         self.downstreams = [Node(target=lambda x: f"down_{x}") for _ in range(10)]
 
     def test_concurrent_subscribe_unsubscribe(self):

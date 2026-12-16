@@ -73,14 +73,11 @@ def is_type_compatible(actual_type: type, expected_type: type) -> bool:
     # If actual_type has a generic origin but expected_type doesn't,
     # check if the origin matches the expected_type
     # e.g., NDArray[np.uint8] (origin: ndarray) is compatible with ndarray
-    if (
+    return (
         actual_origin is not None
         and expected_origin is None
         and actual_origin == expected_type
-    ):
-        return True
-
-    return False
+    )
 
 
 def _find_param_tuple_from_class(

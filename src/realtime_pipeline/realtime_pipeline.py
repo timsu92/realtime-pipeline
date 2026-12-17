@@ -810,8 +810,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
     # Retrieve data from upstream, process it, and clean up outdated data
     def run(self) -> NoReturn:
         if not callable(self.target):
-            # Kept as ValueError (not TypeError) so existing `except ValueError`
-            # handlers keep working.
+            # An exception to raising TypeError for type problems: this ValueError
+            # predates that rule, and changing it would break existing
+            # `except ValueError` handlers for no gain (see CLAUDE.md).
             raise ValueError(  # noqa: TRY004
                 "Target must be a callable function when initializing or `run` must be overridden."
             )

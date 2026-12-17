@@ -3,6 +3,8 @@ from collections.abc import Mapping
 from types import NoneType, UnionType
 from typing import Any, TypeGuard, TypeVar, Union, cast, get_args, get_origin
 
+from .typeshed_bases import GenericBases, typeshed_generic_bases
+
 
 def _is_union_origin(origin: object) -> bool:
     """Whether ``origin`` (from ``get_origin``) denotes a union type.
@@ -32,8 +34,9 @@ def is_type_compatible(actual_type: object, expected_type: object) -> bool:
     - Unions: every member of an upstream union must be accepted by the
       downstream, and a downstream union accepts what any of its members accepts.
     - Classes: subclasses are accepted (``bool`` → ``int``). Type parameters are
-      followed up the upstream's base chain through ``__orig_bases__``; when the
-      chain does not reveal them, only the classes are compared.
+      followed up the upstream's base chain through ``__orig_bases__``, and for
+      stdlib classes through typeshed (``list[int]`` → ``Sequence[int]``); when
+      the chain does not reveal them, only the classes are compared.
     """
     actual_type = _normalize(actual_type)
     expected_type = _normalize(expected_type)
@@ -121,9 +124,8 @@ def _args_as_base(
     """
     if cls is base:
         return args or None
-    params: tuple[object, ...] = getattr(cls, "__parameters__", ())
+    params, orig_bases = _generic_bases(cls)
     mapping = dict(zip(params, args, strict=False)) if len(params) == len(args) else {}
-    orig_bases: tuple[object, ...] = getattr(cls, "__orig_bases__", ())
     for orig_base in orig_bases:
         base_cls = get_origin(orig_base)
         if not _is_class(base_cls):
@@ -138,6 +140,22 @@ def _args_as_base(
         if found is not None:
             return found
     return None
+
+
+def _generic_bases(cls: type) -> GenericBases:
+    """The type parameters and parameterised bases of ``cls``.
+
+    User classes declare them in ``__orig_bases__``. Stdlib classes have none,
+    so typeshed is asked. Otherwise the plain ``__bases__`` are followed.
+    """
+    orig_bases: tuple[object, ...] | None = vars(cls).get("__orig_bases__")
+    if orig_bases is not None:
+        params: tuple[object, ...] = getattr(cls, "__parameters__", ())
+        return params, orig_bases
+    from_typeshed = typeshed_generic_bases(cls)
+    if from_typeshed is not None:
+        return from_typeshed
+    return (), cls.__bases__
 
 
 def _substitute(tp: object, mapping: Mapping[object, object]) -> object:

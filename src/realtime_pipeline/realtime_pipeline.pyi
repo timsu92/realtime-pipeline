@@ -12,9 +12,11 @@ from typing import (
     TypeAlias,
     TypeVar,
     TypeVarTuple,
+    overload,
 )
 
 from _typeshed import Incomplete
+from typing_extensions import deprecated
 
 from realtime_pipeline.manager.progress import ProgressManager
 from realtime_pipeline.utils.slots import AssignedSlot, SlotLayout
@@ -24,6 +26,18 @@ __all__ = ["MISSING", "Missing", "Node", "TypeCheckLevel"]
 Timestamp: TypeAlias = float
 UpstreamT = TypeVarTuple("UpstreamT")
 DownstreamT = TypeVar("DownstreamT")
+_A1 = TypeVar("_A1")
+_A2 = TypeVar("_A2")
+_A3 = TypeVar("_A3")
+_A4 = TypeVar("_A4")
+_A5 = TypeVar("_A5")
+_A6 = TypeVar("_A6")
+_A7 = TypeVar("_A7")
+_A8 = TypeVar("_A8")
+_A9 = TypeVar("_A9")
+_V = TypeVar("_V")
+_R = TypeVar("_R")
+_Rest = TypeVarTuple("_Rest")
 TypeCheckLevel: TypeAlias = Literal["all", "first", "off"]
 
 class Missing:
@@ -78,10 +92,11 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
     __warn_no_upstream_shown: bool
     target: Callable[[*UpstreamT], DownstreamT] | None
     _progress_manager_ref: Incomplete
+    @overload
     def __init__(
         self,
         acceptable_time_bias: float = 1.5,
-        target: Callable[[*UpstreamT], DownstreamT] | None = None,
+        target: None = None,
         args: Iterable[Any] = (),
         kwargs: Mapping[str, Any] | None = None,
         *,
@@ -94,31 +109,758 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         | None = None,
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
-    ) -> None:
-        """A processing node in the realtime data pipeline.
-
-        Args:
-            acceptable_time_bias (float): The maximum acceptable time difference for aligning data from upstream nodes.
-            target (Callable): The processing function for this node. Can be supplied by overriding the `run` method instead as well. Please check the implementation of `run` method for more details.
-            args (Iterable): Passed to threading.Thread.__init__.
-            kwargs (Mapping): Passed to threading.Thread.__init__.
-            name (str): Name of the thread and logging functions.
-            daemon (bool): Whether this thread is a daemon thread.
-            progress_manager (ProgressManager): Optional progress manager to report progress to.
-            wait_on_no_upstream (bool | str | None): Policy when upstream nodes are missing or when upstream data is not available.
-                Acceptable values and behaviors:
-                - True: Block and wait indefinitely for upstream data.
-                - "warn_once": Log a warning once, then wait for upstream data.
-                - "warn_always": Log a warning each time and wait for upstream data.
-                - "ignore": Do not wait; proceed immediately. The target still receives one argument per slot: every empty slot (a hole, or a fixed slot no upstream reaches) receives `MISSING`, and the upstreams present are time-aligned among themselves. With every slot empty, the target receives only `MISSING` at the current time; a node without slots is called with no arguments. Annotate typed parameters `X | Missing` so the runtime check accepts `MISSING`.
-                - "error": Raise a ValueError immediately if required upstream nodes or data are missing.
-                Holes and fixed slots no upstream reaches count as missing upstreams; only "ignore" ever passes `MISSING`.
-                Notes:
-                - Passing None currently triggers a deprecation warning; callers should set this explicitly.
-                - Use the most appropriate policy for your pipeline semantics (e.g. "ignore" for best-effort or "error" for strict guarantees).
-            check_upstream_types ("all" | "first" | "off"): How to check upstream types, both when subscribing (the upstream node\'s declared output type against this node\'s expected upstream types) and at runtime (each received datum). "all" checks every item of collections at runtime, "first" only the first item, and "off" disables both checks. Defaults to "first". `True` and `False` are deprecated aliases of "first" and "off".
-            check_downstream_type ("all" | "first" | "off"): How to check, at runtime, that the data this node produces matches its declared downstream type. Same values as `check_upstream_types`. Defaults to "off".
-        """
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[*tuple[_V | Missing, ...], _R],
+        acceptable_time_bias: float = 1.5,
+        target: Callable[[*tuple[_V | Missing, ...]], _R] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[_A1 | Missing, *tuple[_V | Missing, ...], _R],
+        acceptable_time_bias: float = 1.5,
+        target: Callable[[_A1 | Missing, *tuple[_V | Missing, ...]], _R] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[_A1 | Missing, _A2 | Missing, *tuple[_V | Missing, ...], _R],
+        acceptable_time_bias: float = 1.5,
+        target: Callable[
+            [_A1 | Missing, _A2 | Missing, *tuple[_V | Missing, ...]], _R
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[
+            _A1 | Missing, _A2 | Missing, _A3 | Missing, *tuple[_V | Missing, ...], _R
+        ],
+        acceptable_time_bias: float = 1.5,
+        target: Callable[
+            [_A1 | Missing, _A2 | Missing, _A3 | Missing, *tuple[_V | Missing, ...]], _R
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[
+            _A1 | Missing,
+            _A2 | Missing,
+            _A3 | Missing,
+            _A4 | Missing,
+            *tuple[_V | Missing, ...],
+            _R,
+        ],
+        acceptable_time_bias: float = 1.5,
+        target: Callable[
+            [
+                _A1 | Missing,
+                _A2 | Missing,
+                _A3 | Missing,
+                _A4 | Missing,
+                *tuple[_V | Missing, ...],
+            ],
+            _R,
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[
+            _A1 | Missing,
+            _A2 | Missing,
+            _A3 | Missing,
+            _A4 | Missing,
+            _A5 | Missing,
+            *tuple[_V | Missing, ...],
+            _R,
+        ],
+        acceptable_time_bias: float = 1.5,
+        target: Callable[
+            [
+                _A1 | Missing,
+                _A2 | Missing,
+                _A3 | Missing,
+                _A4 | Missing,
+                _A5 | Missing,
+                *tuple[_V | Missing, ...],
+            ],
+            _R,
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[
+            _A1 | Missing,
+            _A2 | Missing,
+            _A3 | Missing,
+            _A4 | Missing,
+            _A5 | Missing,
+            _A6 | Missing,
+            *tuple[_V | Missing, ...],
+            _R,
+        ],
+        acceptable_time_bias: float = 1.5,
+        target: Callable[
+            [
+                _A1 | Missing,
+                _A2 | Missing,
+                _A3 | Missing,
+                _A4 | Missing,
+                _A5 | Missing,
+                _A6 | Missing,
+                *tuple[_V | Missing, ...],
+            ],
+            _R,
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[
+            _A1 | Missing,
+            _A2 | Missing,
+            _A3 | Missing,
+            _A4 | Missing,
+            _A5 | Missing,
+            _A6 | Missing,
+            _A7 | Missing,
+            *tuple[_V | Missing, ...],
+            _R,
+        ],
+        acceptable_time_bias: float = 1.5,
+        target: Callable[
+            [
+                _A1 | Missing,
+                _A2 | Missing,
+                _A3 | Missing,
+                _A4 | Missing,
+                _A5 | Missing,
+                _A6 | Missing,
+                _A7 | Missing,
+                *tuple[_V | Missing, ...],
+            ],
+            _R,
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[
+            _A1 | Missing,
+            _A2 | Missing,
+            _A3 | Missing,
+            _A4 | Missing,
+            _A5 | Missing,
+            _A6 | Missing,
+            _A7 | Missing,
+            _A8 | Missing,
+            *tuple[_V | Missing, ...],
+            _R,
+        ],
+        acceptable_time_bias: float = 1.5,
+        target: Callable[
+            [
+                _A1 | Missing,
+                _A2 | Missing,
+                _A3 | Missing,
+                _A4 | Missing,
+                _A5 | Missing,
+                _A6 | Missing,
+                _A7 | Missing,
+                _A8 | Missing,
+                *tuple[_V | Missing, ...],
+            ],
+            _R,
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    @deprecated("annotate *args as `X | Missing`")
+    def __init__(
+        self: Node[*tuple[_V, ...], _R],
+        acceptable_time_bias: float = 1.5,
+        target: Callable[[*tuple[_V, ...]], _R] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    @deprecated("annotate *args as `X | Missing`")
+    def __init__(
+        self: Node[_A1 | Missing, *tuple[_V, ...], _R],
+        acceptable_time_bias: float = 1.5,
+        target: Callable[[_A1 | Missing, *tuple[_V, ...]], _R] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    @deprecated("annotate *args as `X | Missing`")
+    def __init__(
+        self: Node[_A1 | Missing, _A2 | Missing, *tuple[_V, ...], _R],
+        acceptable_time_bias: float = 1.5,
+        target: Callable[[_A1 | Missing, _A2 | Missing, *tuple[_V, ...]], _R] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    @deprecated("annotate *args as `X | Missing`")
+    def __init__(
+        self: Node[_A1 | Missing, _A2 | Missing, _A3 | Missing, *tuple[_V, ...], _R],
+        acceptable_time_bias: float = 1.5,
+        target: Callable[
+            [_A1 | Missing, _A2 | Missing, _A3 | Missing, *tuple[_V, ...]], _R
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    @deprecated("annotate *args as `X | Missing`")
+    def __init__(
+        self: Node[
+            _A1 | Missing,
+            _A2 | Missing,
+            _A3 | Missing,
+            _A4 | Missing,
+            *tuple[_V, ...],
+            _R,
+        ],
+        acceptable_time_bias: float = 1.5,
+        target: Callable[
+            [
+                _A1 | Missing,
+                _A2 | Missing,
+                _A3 | Missing,
+                _A4 | Missing,
+                *tuple[_V, ...],
+            ],
+            _R,
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    @deprecated("annotate *args as `X | Missing`")
+    def __init__(
+        self: Node[
+            _A1 | Missing,
+            _A2 | Missing,
+            _A3 | Missing,
+            _A4 | Missing,
+            _A5 | Missing,
+            *tuple[_V, ...],
+            _R,
+        ],
+        acceptable_time_bias: float = 1.5,
+        target: Callable[
+            [
+                _A1 | Missing,
+                _A2 | Missing,
+                _A3 | Missing,
+                _A4 | Missing,
+                _A5 | Missing,
+                *tuple[_V, ...],
+            ],
+            _R,
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    @deprecated("annotate *args as `X | Missing`")
+    def __init__(
+        self: Node[
+            _A1 | Missing,
+            _A2 | Missing,
+            _A3 | Missing,
+            _A4 | Missing,
+            _A5 | Missing,
+            _A6 | Missing,
+            *tuple[_V, ...],
+            _R,
+        ],
+        acceptable_time_bias: float = 1.5,
+        target: Callable[
+            [
+                _A1 | Missing,
+                _A2 | Missing,
+                _A3 | Missing,
+                _A4 | Missing,
+                _A5 | Missing,
+                _A6 | Missing,
+                *tuple[_V, ...],
+            ],
+            _R,
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    @deprecated("annotate *args as `X | Missing`")
+    def __init__(
+        self: Node[
+            _A1 | Missing,
+            _A2 | Missing,
+            _A3 | Missing,
+            _A4 | Missing,
+            _A5 | Missing,
+            _A6 | Missing,
+            _A7 | Missing,
+            *tuple[_V, ...],
+            _R,
+        ],
+        acceptable_time_bias: float = 1.5,
+        target: Callable[
+            [
+                _A1 | Missing,
+                _A2 | Missing,
+                _A3 | Missing,
+                _A4 | Missing,
+                _A5 | Missing,
+                _A6 | Missing,
+                _A7 | Missing,
+                *tuple[_V, ...],
+            ],
+            _R,
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    @deprecated("annotate *args as `X | Missing`")
+    def __init__(
+        self: Node[
+            _A1 | Missing,
+            _A2 | Missing,
+            _A3 | Missing,
+            _A4 | Missing,
+            _A5 | Missing,
+            _A6 | Missing,
+            _A7 | Missing,
+            _A8 | Missing,
+            *tuple[_V, ...],
+            _R,
+        ],
+        acceptable_time_bias: float = 1.5,
+        target: Callable[
+            [
+                _A1 | Missing,
+                _A2 | Missing,
+                _A3 | Missing,
+                _A4 | Missing,
+                _A5 | Missing,
+                _A6 | Missing,
+                _A7 | Missing,
+                _A8 | Missing,
+                *tuple[_V, ...],
+            ],
+            _R,
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[
+            _A1 | Missing,
+            _A2 | Missing,
+            _A3 | Missing,
+            _A4 | Missing,
+            _A5 | Missing,
+            _A6 | Missing,
+            _A7 | Missing,
+            _A8 | Missing,
+            _R,
+        ],
+        acceptable_time_bias: float = 1.5,
+        target: Callable[
+            [
+                _A1 | Missing,
+                _A2 | Missing,
+                _A3 | Missing,
+                _A4 | Missing,
+                _A5 | Missing,
+                _A6 | Missing,
+                _A7 | Missing,
+                _A8 | Missing,
+            ],
+            _R,
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[
+            _A1 | Missing,
+            _A2 | Missing,
+            _A3 | Missing,
+            _A4 | Missing,
+            _A5 | Missing,
+            _A6 | Missing,
+            _A7 | Missing,
+            _R,
+        ],
+        acceptable_time_bias: float = 1.5,
+        target: Callable[
+            [
+                _A1 | Missing,
+                _A2 | Missing,
+                _A3 | Missing,
+                _A4 | Missing,
+                _A5 | Missing,
+                _A6 | Missing,
+                _A7 | Missing,
+            ],
+            _R,
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[
+            _A1 | Missing,
+            _A2 | Missing,
+            _A3 | Missing,
+            _A4 | Missing,
+            _A5 | Missing,
+            _A6 | Missing,
+            _R,
+        ],
+        acceptable_time_bias: float = 1.5,
+        target: Callable[
+            [
+                _A1 | Missing,
+                _A2 | Missing,
+                _A3 | Missing,
+                _A4 | Missing,
+                _A5 | Missing,
+                _A6 | Missing,
+            ],
+            _R,
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[
+            _A1 | Missing,
+            _A2 | Missing,
+            _A3 | Missing,
+            _A4 | Missing,
+            _A5 | Missing,
+            _R,
+        ],
+        acceptable_time_bias: float = 1.5,
+        target: Callable[
+            [_A1 | Missing, _A2 | Missing, _A3 | Missing, _A4 | Missing, _A5 | Missing],
+            _R,
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[_A1 | Missing, _A2 | Missing, _A3 | Missing, _A4 | Missing, _R],
+        acceptable_time_bias: float = 1.5,
+        target: Callable[
+            [_A1 | Missing, _A2 | Missing, _A3 | Missing, _A4 | Missing], _R
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[_A1 | Missing, _A2 | Missing, _A3 | Missing, _R],
+        acceptable_time_bias: float = 1.5,
+        target: Callable[[_A1 | Missing, _A2 | Missing, _A3 | Missing], _R] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[_A1 | Missing, _A2 | Missing, _R],
+        acceptable_time_bias: float = 1.5,
+        target: Callable[[_A1 | Missing, _A2 | Missing], _R] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[_A1 | Missing, _R],
+        acceptable_time_bias: float = 1.5,
+        target: Callable[[_A1 | Missing], _R] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[
+            _A1 | Missing,
+            _A2 | Missing,
+            _A3 | Missing,
+            _A4 | Missing,
+            _A5 | Missing,
+            _A6 | Missing,
+            _A7 | Missing,
+            _A8 | Missing,
+            _A9,
+            *_Rest,
+            _R,
+        ],
+        acceptable_time_bias: float = 1.5,
+        target: Callable[
+            [
+                _A1 | Missing,
+                _A2 | Missing,
+                _A3 | Missing,
+                _A4 | Missing,
+                _A5 | Missing,
+                _A6 | Missing,
+                _A7 | Missing,
+                _A8 | Missing,
+                _A9,
+                *_Rest,
+            ],
+            _R,
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[_R],
+        acceptable_time_bias: float = 1.5,
+        target: Callable[[], _R] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self,
+        acceptable_time_bias: float = 1.5,
+        target: Callable[[*UpstreamT], DownstreamT] | None = None,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal[True, "warn_once", "warn_always", "error"]
+        | None = None,
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
     @cached_property
     def _upstream_slots(self) -> SlotLayout:
         """The upstream slots, from `Node[...]` and the target's signature.

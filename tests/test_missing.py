@@ -1,8 +1,9 @@
 """`wait_on_no_upstream="ignore"` passes `MISSING` for every empty slot."""
 
+import threading
 import time
 import unittest
-from typing import Any
+from typing import Any, NoReturn
 
 import realtime_pipeline
 from realtime_pipeline import MISSING, Missing, Node
@@ -180,6 +181,82 @@ class TestRuntimeCheck(unittest.TestCase):
         node = Node(target=target, wait_on_no_upstream="ignore")
         self.assertEqual(self.run_until_called_or_failed(node, recorder), [])
         self.assertEqual(recorder.calls[0], (MISSING,))
+
+
+class TestTargetDefaults(unittest.TestCase):
+    """An empty fixed slot whose target parameter has a default receives the default."""
+
+    def test_unreached_slot_with_a_default_receives_the_default(self):
+        recorder = Recorder()
+
+        def target(a: int | Missing, b: str = "b") -> None:
+            recorder(a, b)
+
+        node = Node(target=target, wait_on_no_upstream="ignore")
+        node.subscribe_to(src(int, 1))
+        self.assertEqual(received(node, recorder), (1, "b"))
+
+    def test_slot_without_a_default_still_receives_missing(self):
+        recorder = Recorder()
+
+        def target(a: int | Missing, b: str = "b") -> None:
+            recorder(a, b)
+
+        node = Node(target=target, wait_on_no_upstream="ignore")
+        self.assertEqual(first_call(node, recorder), (MISSING, "b"))
+
+    def test_hole_with_a_default_receives_the_default(self):
+        recorder = Recorder()
+
+        def target(a: int = 0, b: str | Missing = MISSING) -> None:
+            recorder(a, b)
+
+        node = Node(target=target, wait_on_no_upstream="ignore")
+        first = src(int, 1)
+        node.subscribe_to(first)
+        node.subscribe_to(src(str, "a"))
+        node.unsubscribe_from(first)
+        self.assertEqual(received(node, recorder), (0, "a"))
+
+    def test_default_of_a_positional_only_parameter_before_args(self):
+        recorder = Recorder()
+
+        def target(a: int | Missing, b: int = 2, /, *rest: str) -> None:
+            recorder(a, b, *rest)
+
+        node = Node(target=target, wait_on_no_upstream="ignore")
+        self.assertEqual(first_call(node, recorder), (MISSING, 2))
+
+    def test_default_is_checked_against_the_slot_type(self):
+        recorder = Recorder()
+
+        def target(a: int | Missing, b: str = 0) -> None:  # pyright: ignore[reportArgumentType]
+            recorder(a, b)
+
+        node = Node(target=target, wait_on_no_upstream="ignore")
+        with Run(node) as run:
+            run.failed.wait(2.0)
+        self.assertEqual(recorder.calls, [])
+        self.assertIsInstance(run.errors[0], TypeError)
+        self.assertIn("default", str(run.errors[0]))
+
+    def test_node_overriding_run_without_target_receives_missing(self):
+        calls: list[tuple[Any, ...]] = []
+        called = threading.Event()
+
+        class Sub(Node[int | Missing, str | Missing, None]):
+            def run(self) -> NoReturn:
+                while True:
+                    datas, _ = self._before_target()
+                    calls.append(datas)
+                    called.set()
+
+        node = Sub(wait_on_no_upstream="ignore")
+        upstream = src(int, 1)
+        node.subscribe_to(upstream)
+        with Run(node, upstream):
+            called.wait(2.0)
+        self.assertEqual(calls[0], (1, MISSING))
 
 
 class TestOtherPoliciesNeverPassMissing(unittest.TestCase):

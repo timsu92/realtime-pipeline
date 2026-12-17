@@ -42,6 +42,7 @@ from realtime_pipeline.utils.slots import (
     layout_from_type_args,
     merge_layouts,
     node_type_args,
+    positional_defaults,
 )
 from realtime_pipeline.utils.typings import is_type_compatible
 
@@ -67,7 +68,8 @@ class Missing:
     """Type of `MISSING`, the placeholder for an upstream that is not there.
 
     With `wait_on_no_upstream="ignore"`, a node passes `MISSING` to its target in
-    place of every empty slot. Annotate a parameter `X | Missing` to accept it.
+    place of every empty slot whose parameter has no default. Annotate such a
+    parameter `X | Missing` to accept it.
     There is only one instance: compare with `is MISSING`.
     """
 
@@ -195,7 +197,7 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
                 - True: Block and wait indefinitely for upstream data.
                 - "warn_once": Log a warning once, then wait for upstream data.
                 - "warn_always": Log a warning each time and wait for upstream data.
-                - "ignore": Do not wait; proceed immediately. The target still receives one argument per slot: every empty slot (a hole, or a fixed slot no upstream reaches) receives `MISSING`, and the upstreams present are time-aligned among themselves. With every slot empty, the target receives only `MISSING` at the current time; a node without slots is called with no arguments. Annotate typed parameters `X | Missing` so the runtime check accepts `MISSING`.
+                - "ignore": Do not wait; proceed immediately. The target still receives one argument per slot: every empty slot (a hole, or a fixed slot no upstream reaches) receives the default of its target parameter, or `MISSING` if the parameter has no default (or the node has no target, as when `run` is overridden), and the upstreams present are time-aligned among themselves. With every slot empty, the target receives only these defaults and `MISSING` at the current time; a node without slots is called with no arguments. Annotate typed parameters without a default `X | Missing` so the runtime check accepts `MISSING`; a default is checked against the slot type like any other value.
                 - "error": Raise a ValueError immediately if required upstream nodes or data are missing.
                 Holes and fixed slots no upstream reaches count as missing upstreams; only "ignore" ever passes `MISSING`.
                 Notes:
@@ -279,6 +281,15 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
             None if self.target is None else layout_from_signature(self.target)
         )
         return merge_layouts(declared, from_target, self)
+
+    @cached_property
+    def _slot_defaults(self) -> dict[int, object]:
+        """The target's parameter defaults, keyed by the index of their fixed slot.
+
+        Under `"ignore"` an empty fixed slot receives its default instead of
+        `MISSING`. Empty without a readable target signature.
+        """
+        return {} if self.target is None else positional_defaults(self.target)
 
     @cached_property
     def _expected_downstream(self) -> Any:
@@ -572,8 +583,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         """Waits for time-aligned data from the upstreams.
 
         Returns the data, its timestamp, and for each datum the upstream it came
-        from (`None` for `MISSING`) and the type of the slot it feeds. Under
-        `"ignore"`, every empty slot receives `MISSING`.
+        from (`None` for an empty slot) and the type of the slot it feeds. Under
+        `"ignore"`, every empty slot receives its target parameter's default, or
+        `MISSING` without one.
         """
         while True:
             # Cleared before reading the wiring, so a change made after it is not missed.
@@ -656,15 +668,25 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         "tuple[tuple[Node[*tuple[Any, ...], Any] | None, object], ...]",
     ]:
         """Puts the data of the present upstreams, in order, into one argument per
-        slot, with `MISSING` for holes and for fixed slots no upstream reaches."""
+        slot. Holes and fixed slots no upstream reaches receive the default of
+        their target parameter, or `MISSING` if it has none."""
         received = iter(datas)
+        defaults = self._slot_defaults
         args: list[object] = []
         feeds: list[tuple[Node[*tuple[Any, ...], Any] | None, object]] = []
+        fixed_index = 0
         for up, slot in zip(upstreams, slots, strict=True):
-            args.append(MISSING if up is None else next(received))
+            if up is None:
+                # Holes are always fixed slots.
+                args.append(defaults.get(fixed_index, MISSING))
+            else:
+                args.append(next(received))
             feeds.append((up, slot.type))
-        for slot_type in self._upstream_slots.unreached(slots):
-            args.append(MISSING)
+            fixed_index += slot.fixed
+        for index, slot_type in enumerate(
+            self._upstream_slots.unreached(slots), start=fixed_index
+        ):
+            args.append(defaults.get(index, MISSING))
             feeds.append((None, slot_type))
         return typing.cast("tuple[*UpstreamT]", tuple(args)), timestamp, tuple(feeds)
 
@@ -688,11 +710,12 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
                     collection_check_strategy=_COLLECTION_CHECK_STRATEGIES[level],
                 )
             except TypeCheckError as e:
-                source = (
-                    "a missing upstream (annotate the slot `X | Missing` to accept MISSING)"
-                    if upstream is None
-                    else f"upstream {upstream}"
-                )
+                if upstream is not None:
+                    source = f"upstream {upstream}"
+                elif datum is MISSING:
+                    source = "a missing upstream (annotate the slot `X | Missing` to accept MISSING)"
+                else:
+                    source = "the target's default for a missing upstream"
                 raise TypeError(
                     f"Node {self} received data of type {type(datum)} from {source},\n"
                     f"but expected type {expected_type}.\n"

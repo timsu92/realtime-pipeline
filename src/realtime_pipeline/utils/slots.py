@@ -213,6 +213,27 @@ def layout_from_signature(target: Callable[..., object]) -> SlotLayout | None:
     return SlotLayout(tuple(leading), variadic)
 
 
+def positional_defaults(target: Callable[..., object]) -> dict[int, object]:
+    """The defaults of `target`'s positional parameters, keyed by their index.
+
+    Only the parameters before `*args` are counted, so the index is that of the
+    leading fixed slot the parameter receives. Empty if the signature cannot be read.
+    """
+    signature = _signature(target)
+    if signature is None:
+        return {}
+    positional = [
+        param
+        for param in signature.parameters.values()
+        if param.kind in (param.POSITIONAL_ONLY, param.POSITIONAL_OR_KEYWORD)
+    ]
+    return {
+        index: param.default
+        for index, param in enumerate(positional)
+        if param.default is not param.empty
+    }
+
+
 def check_target_parameters(target: Callable[..., object]) -> None:
     """Raises `TypeError` if `target` has a required keyword-only parameter.
 

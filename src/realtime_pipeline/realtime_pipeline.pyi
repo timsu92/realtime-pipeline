@@ -44,7 +44,8 @@ class Missing:
     """Type of `MISSING`, the placeholder for an upstream that is not there.
 
     With `wait_on_no_upstream="ignore"`, a node passes `MISSING` to its target in
-    place of every empty slot. Annotate a parameter `X | Missing` to accept it.
+    place of every empty slot whose parameter has no default. Annotate such a
+    parameter `X | Missing` to accept it.
     There is only one instance: compare with `is MISSING`.
     """
 
@@ -869,6 +870,13 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         Raises `TypeError` if the two declarations conflict.
         """
     @cached_property
+    def _slot_defaults(self) -> dict[int, object]:
+        """The target\'s parameter defaults, keyed by the index of their fixed slot.
+
+        Under `"ignore"` an empty fixed slot receives its default instead of
+        `MISSING`. Empty without a readable target signature.
+        """
+    @cached_property
     def _expected_downstream(self) -> Any: ...
     @property
     def check_upstream_types(self) -> TypeCheckLevel:
@@ -1001,8 +1009,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         """Waits for time-aligned data from the upstreams.
 
         Returns the data, its timestamp, and for each datum the upstream it came
-        from (`None` for `MISSING`) and the type of the slot it feeds. Under
-        `"ignore"`, every empty slot receives `MISSING`.
+        from (`None` for an empty slot) and the type of the slot it feeds. Under
+        `"ignore"`, every empty slot receives its target parameter\'s default, or
+        `MISSING` without one.
         """
     def _fill_slots(
         self,
@@ -1016,7 +1025,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         tuple[tuple[Node[*tuple[Any, ...], Any] | None, object], ...],
     ]:
         """Puts the data of the present upstreams, in order, into one argument per
-        slot, with `MISSING` for holes and for fixed slots no upstream reaches."""
+        slot. Holes and fixed slots no upstream reaches receive the default of
+        their target parameter, or `MISSING` if it has none."""
     def _check_data_matches_expected_upstream(
         self,
         data: tuple[*UpstreamT],

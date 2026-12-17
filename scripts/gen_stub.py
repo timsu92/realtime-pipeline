@@ -13,6 +13,8 @@ same way ruff format behaves.
 """
 
 import argparse
+import ast
+import re
 import subprocess
 import sys
 import tempfile
@@ -47,6 +49,33 @@ def run_stubgen() -> str:
         return (
             Path(out_dir) / "realtime_pipeline" / "realtime_pipeline.pyi"
         ).read_text(encoding="utf-8")
+
+
+def restore_type_alias_values(stub: str) -> str:
+    """Puts back the values of module-level `X: TypeAlias = ...` assignments.
+
+    stubgen keeps only `X: TypeAlias` when it cannot print the value, as with
+    `Literal["a", "b"]`, which leaves the alias without a meaning. The values
+    are copied from the source as written.
+    """
+    tree = ast.parse(SOURCE.read_text(encoding="utf-8"))
+    for node in tree.body:
+        if not (
+            isinstance(node, ast.AnnAssign)
+            and isinstance(node.target, ast.Name)
+            and node.value is not None
+            and ast.unparse(node.annotation) in {"TypeAlias", "typing.TypeAlias"}
+        ):
+            continue
+        name = node.target.id
+        definition = f"{name}: TypeAlias = {ast.unparse(node.value)}"
+        stub = re.sub(
+            rf"^{re.escape(name)}: TypeAlias$",
+            lambda _: definition,  # noqa: B023 (re.sub calls it right away)
+            stub,
+            flags=re.MULTILINE,
+        )
+    return stub
 
 
 def inject_init_overloads(stub: str) -> str:
@@ -86,7 +115,9 @@ def format_stub(stub: str) -> str:
 
 def generate() -> str:
     """Returns the stub as it should be checked in."""
-    return format_stub(HEADER + inject_init_overloads(run_stubgen()))
+    return format_stub(
+        HEADER + inject_init_overloads(restore_type_alias_values(run_stubgen()))
+    )
 
 
 def main() -> int:

@@ -53,9 +53,10 @@ def is_type_compatible(actual_type: object, expected_type: object) -> bool:
       An upstream ``...`` parameter list is accepted only by a downstream
       ``...``, which accepts any parameters. ``ParamSpec`` and ``Concatenate``
       count as ``...``.
-    - Tuples follow pyright, PEP 646 unpacked tuples included: fixed items
-      compare positionally, ``tuple[int, int]`` → ``tuple[int, ...]`` but not
-      the reverse, and against ``Sequence`` a tuple is the union of its items.
+    - Tuples, PEP 646 unpacked tuples included: every length the upstream may
+      have must be accepted, so fixed items compare positionally and
+      ``tuple[int, int]`` → ``tuple[int, ...]`` but not the reverse. Against
+      ``Sequence`` a tuple is the union of its items.
     """
     return _compatible(actual_type, expected_type, upstream_is_sub=True)
 
@@ -271,14 +272,16 @@ def _unpacked_inner(arg: object) -> object | None:
 
 
 def _tuple_compatible(sub: object, sup: object, upstream_is_sub: bool) -> bool:
-    """Compare a parameterised tuple ``sub`` with ``sup``, as pyright does.
+    """Compare a parameterised tuple ``sub`` with ``sup``.
 
-    Against another tuple, ``sub`` must have at least as many fixed items as
-    ``sup``. The leading items of ``sup`` are then matched from the start and
-    its trailing items from the end, the unbounded part of ``sub`` counting as
-    one item; whatever is left must fit the unbounded part of ``sup``, and must
-    be nothing if ``sup`` has none. Against any other class, such as
-    ``Sequence``, the tuple counts as the union of its item types.
+    Against another tuple, every length ``sub`` may have must be accepted by
+    ``sup``. A fixed-length ``sub`` needs at least as many items as ``sup`` has
+    fixed items; the leading fixed items of ``sup`` are matched from the start,
+    its trailing ones from the end, and the rest must fit its unbounded part
+    (or be nothing if it has none). This is stricter than pyright, which lets
+    ``tuple[int, *tuple[str, ...]]`` into ``tuple[*tuple[int | str, ...], str]``
+    although ``(1,)`` does not end in a ``str``. Against any other class, such
+    as ``Sequence``, the tuple counts as the union of its item types.
     """
     sub_shape = _tuple_shape(sub)
     if get_origin(sup) is not tuple:
@@ -299,24 +302,38 @@ def _tuple_compatible(sub: object, sup: object, upstream_is_sub: bool) -> bool:
         return True
 
     sup_shape = _tuple_shape(sup)
+    if sub_shape.unbounded is None:
+        return _fixed_items_compatible(sub_shape.prefix, sup_shape, upstream_is_sub)
     if sup_shape.unbounded is None:
-        return (
-            sub_shape.unbounded is None
-            and sub_shape.fixed_count == sup_shape.fixed_count
-            and _args_compatible(sub_shape.entries, sup_shape.entries, upstream_is_sub)
-        )
-    if sub_shape.fixed_count < sup_shape.fixed_count:
         return False
-    entries = sub_shape.entries
-    middle_end = len(entries) - len(sup_shape.suffix)
-    return (
-        _args_compatible(
-            entries[: len(sup_shape.prefix)], sup_shape.prefix, upstream_is_sub
+    # Each extra repetition of the unbounded part only adds an item that falls
+    # into the unbounded part of ``sup``, so the lengths up to the point where
+    # one repetition is left between the fixed items of ``sup`` cover them all.
+    return all(
+        _fixed_items_compatible(
+            sub_shape.prefix + sub_shape.unbounded * repeat + sub_shape.suffix,
+            sup_shape,
+            upstream_is_sub,
         )
-        and _args_compatible(entries[middle_end:], sup_shape.suffix, upstream_is_sub)
+        for repeat in range(sup_shape.fixed_count + 2)
+    )
+
+
+def _fixed_items_compatible(
+    items: tuple[object, ...], sup: _TupleShape, upstream_is_sub: bool
+) -> bool:
+    """Whether a tuple of exactly ``items`` fits the tuple shape ``sup``."""
+    if sup.unbounded is None:
+        return _args_compatible(items, sup.prefix, upstream_is_sub)
+    if len(items) < sup.fixed_count:
+        return False
+    middle_end = len(items) - len(sup.suffix)
+    return (
+        _args_compatible(items[: len(sup.prefix)], sup.prefix, upstream_is_sub)
+        and _args_compatible(items[middle_end:], sup.suffix, upstream_is_sub)
         and all(
-            _compatible(item, sup_shape.unbounded[0], upstream_is_sub)
-            for item in entries[len(sup_shape.prefix) : middle_end]
+            _compatible(item, sup.unbounded[0], upstream_is_sub)
+            for item in items[len(sup.prefix) : middle_end]
         )
     )
 

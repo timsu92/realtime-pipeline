@@ -453,12 +453,25 @@ class TestTuples(CompatTestCase):
             tuple[int, *tuple[str, ...], bytes], tuple[int, *tuple[str, ...]]
         )
 
-    def test_unbounded_part_counts_as_one_item_when_aligning_from_the_end(self):
-        # Matches pyright, which accepts this even though `(1,)` ends in an int.
-        self.assertAccepted(
+    def test_every_length_of_an_unbounded_upstream_must_fit(self):
+        # Stricter than pyright, which accepts the first pair even though the
+        # upstream may produce `(1,)`, whose last item is not a str.
+        self.assertRejected(
             tuple[int, *tuple[str, ...]], tuple[*tuple[int | str, ...], str]
         )
+        self.assertRejected(
+            tuple[int, *tuple[int, ...]], tuple[*tuple[int, ...], int, int]
+        )
+        self.assertRejected(
+            tuple[str, *tuple[int, ...]], tuple[*tuple[str, ...], int]
+        )
         self.assertAccepted(tuple[int, *tuple[int, ...]], tuple[*tuple[int, ...], int])
+        self.assertAccepted(
+            tuple[int, *tuple[str, ...], str], tuple[*tuple[int | str, ...], str]
+        )
+        self.assertAccepted(
+            tuple[int, *tuple[bool, ...], int], tuple[int, *tuple[int, ...], int]
+        )
         self.assertRejected(
             tuple[int, *tuple[str, ...]], tuple[*tuple[int | str, ...], int]
         )

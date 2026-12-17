@@ -127,6 +127,26 @@ def _always_fits(_upstream: object, _slot: object) -> bool:
     return True
 
 
+def _check_type(
+    value: object, expected: object, level: TypeCheckLevel, what: Callable[[], str]
+) -> None:
+    """Runtime check of `value` against `expected`, with typeguard.
+
+    Raises `TypeError` starting with `what()`, which is only called on failure.
+    """
+    register_checkers()
+    try:
+        check_type(
+            value,
+            expected,
+            collection_check_strategy=_COLLECTION_CHECK_STRATEGIES[level],
+        )
+    except TypeCheckError as e:
+        raise TypeError(
+            f"{what()},\nbut expected type {expected}.\nType check failed: {e}"
+        ) from e
+
+
 def _to_type_check_level(option: str, value: object) -> TypeCheckLevel:
     """Normalises a check option, converting the deprecated `True`/`False` with a warning.
 
@@ -712,18 +732,11 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         """
         Runtime check that the received data matches the types of the slots it feeds.
         """
-        register_checkers()
         for datum, feed in zip(data, feeds, strict=True):
-            expected_type = feed.slot_type
-            if expected_type is UNKNOWN:
+            if feed.slot_type is UNKNOWN:
                 continue
-            try:
-                check_type(
-                    datum,
-                    expected_type,
-                    collection_check_strategy=_COLLECTION_CHECK_STRATEGIES[level],
-                )
-            except TypeCheckError as e:
+
+            def received(datum: object = datum, feed: _Feed = feed) -> str:
                 if feed.upstream is not None:
                     source = f"upstream {feed.upstream}"
                 elif datum is MISSING:
@@ -733,11 +746,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
                     )
                 else:
                     source = "the target's default for a missing upstream"
-                raise TypeError(
-                    f"Node {self} received data of type {type(datum)} from {source},\n"
-                    f"but expected type {expected_type}.\n"
-                    f"Type check failed: {e}"
-                ) from e
+                return f"Node {self} received data of type {type(datum)} from {source}"
+
+            _check_type(datum, feed.slot_type, level, received)
 
     def _cleanup_old_data(self) -> None:
         """Should be called by `run` function only. Not thread-safe"""
@@ -781,19 +792,12 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         if (level := self.check_downstream_type) != "off":
             expected_downstream = self._expected_downstream
             if expected_downstream is not None:
-                register_checkers()
-                try:
-                    check_type(
-                        result,
-                        expected_downstream,
-                        collection_check_strategy=_COLLECTION_CHECK_STRATEGIES[level],
-                    )
-                except TypeCheckError as e:
-                    raise TypeError(
-                        f"Node {self} produced data of type {type(result)}, "
-                        f"but expected type {expected_downstream}. "
-                        f"Type check failed: {e}"
-                    ) from e
+                _check_type(
+                    result,
+                    expected_downstream,
+                    level,
+                    lambda: f"Node {self} produced data of type {type(result)}",
+                )
         self._data[timestamp] = result
         self._produced_count += 1
         self._new_data_available.set()

@@ -7,6 +7,7 @@ from typing import Any, Generic, Literal, NoReturn, TypeAlias, TypeVar, TypeVarT
 from _typeshed import Incomplete
 
 from realtime_pipeline.manager.progress import ProgressManager
+from realtime_pipeline.utils.slots import SlotLayout
 
 __all__ = ["Node", "TypeCheckLevel"]
 
@@ -76,7 +77,12 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
             check_downstream_type ("all" | "first" | "off"): How to check, at runtime, that the data this node produces matches its declared downstream type. Same values as `check_upstream_types`. Defaults to "off".
         """
     @cached_property
-    def _expected_upstream(self) -> tuple[Any, ...] | None: ...
+    def _upstream_slots(self) -> SlotLayout:
+        """The upstream slots, from `Node[...]` and the target's signature.
+
+        Lazy because Python sets `__orig_class__` only after `__init__` returns.
+        Raises `TypeError` if the two declarations conflict.
+        """
     @cached_property
     def _expected_downstream(self) -> Any: ...
     @property

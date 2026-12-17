@@ -12,7 +12,7 @@ import ast
 import functools
 import importlib
 import sys
-from typing import TypeVar, cast
+from typing import TypeVar
 
 import typeshed_client
 
@@ -120,10 +120,7 @@ class _StubClass:
             # A stand-in for the stub's type variable, named after it; pyright
             # only knows TypeVars assigned to a variable of the same name.
             if name not in self._type_vars:
-                # The variance is kept for numeric promotion, which only
-                # applies under covariant parameters.
-                covariant = _is_covariant(info.ast)
-                self._type_vars[name] = TypeVar(name, covariant=covariant)  # pyright: ignore[reportGeneralTypeIssues]
+                self._type_vars[name] = TypeVar(name)  # pyright: ignore[reportGeneralTypeIssues]
             return self._type_vars[name]
         if not isinstance(info.ast, ast.ClassDef):
             raise _Unresolvable
@@ -139,16 +136,3 @@ def _is_type_var_definition(node: object) -> bool:
         return False
     func = node.value.func
     return isinstance(func, ast.Name) and func.id == "TypeVar"
-
-
-def _is_covariant(node: object) -> bool:
-    """Whether `node` is `_T = TypeVar(..., covariant=True)`."""
-    if not _is_type_var_definition(node):
-        return False
-    call = cast("ast.Call", cast("ast.Assign", node).value)
-    return any(
-        k.arg == "covariant"
-        and isinstance(k.value, ast.Constant)
-        and k.value.value is True
-        for k in call.keywords
-    )

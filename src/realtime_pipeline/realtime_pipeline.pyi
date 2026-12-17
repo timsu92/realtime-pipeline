@@ -5330,7 +5330,10 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
 
         Types are compared recursively with subtype rules, so nested parameters must
         match (`list[int]` does not feed `list[str]`) and subclasses are accepted
-        (`bool` feeds `int`, `list[bool]` feeds `list[int]`). A downstream may
+        (`bool` feeds `int`, `list[bool]` feeds `list[int]`). Numeric promotion is
+        accepted wherever a subclass is (`int` feeds `float`, `list[int]` feeds
+        `list[float]`, and `int` or `float` feeds `complex`), except in ndarray
+        dtypes. A downstream may
         accept anything with `Any`, `object`, an unbound `TypeVar` or a bare
         generic such as `list`, also at a single position as in `dict[str, Any]`.
         An upstream that declares `Any` is accepted only where the downstream

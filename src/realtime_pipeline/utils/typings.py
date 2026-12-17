@@ -1,10 +1,17 @@
-from collections.abc import Callable, Mapping
+import inspect
+import threading
+from collections.abc import Callable, Generator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
-from types import GenericAlias, NoneType, UnionType
+from types import FunctionType, GenericAlias, NoneType, UnionType
 from typing import (
+    Annotated,
     Any,
     Concatenate,
+    Literal,
+    NewType,
     ParamSpec,
+    Self,
     TypeGuard,
     TypeVar,
     Union,
@@ -14,6 +21,8 @@ from typing import (
     get_origin,
     get_type_hints,
 )
+
+from typing_extensions import get_protocol_members
 
 from .ndarray_types import ndarray_parts
 from .typeshed_bases import GenericBases, typeshed_generic_bases
@@ -64,6 +73,15 @@ def is_type_compatible(actual_type: object, expected_type: object) -> bool:
       ``tuple[int, int]`` → ``tuple[int, ...]`` but not the reverse. Against
       ``Sequence`` a tuple is the union of its items. Tuple subclasses and
       ``NamedTuple`` compare like the ``tuple[...]`` they are built on.
+    - ``Annotated[X, ...]`` is ``X``. A ``Literal`` upstream is accepted as the
+      types of its values (``Literal["a"]`` → ``str``), but only a ``Literal``
+      with the same values accepts it as a downstream. A ``NewType`` upstream is
+      accepted as its supertype, while a ``NewType`` downstream accepts only
+      itself.
+    - Protocols are compared structurally: the upstream needs every member,
+      with compatible types where both sides declare them (attributes, and
+      methods taking positional parameters). Explicit subclasses compare as
+      classes.
     """
     return _compatible(actual_type, expected_type, upstream_is_sub=True, promote=True)
 
@@ -112,8 +130,28 @@ def _compatible(sub: object, sup: object, upstream_is_sub: bool, promote: bool) 
     sup_origin = get_origin(sup)
     if _is_union_origin(sub_origin):
         return all(_compatible(m, sup, upstream_is_sub, promote) for m in get_args(sub))
+    if sub_origin is Literal and len(get_args(sub)) > 1:
+        # `Literal["a", "b"]` is `Literal["a"] | Literal["b"]`.
+        return all(
+            _compatible(Literal[value], sup, upstream_is_sub, promote)
+            for value in get_args(sub)
+        )
     if _is_union_origin(sup_origin):
         return any(_compatible(sub, m, upstream_is_sub, promote) for m in get_args(sup))
+    if sub_origin is Literal:
+        value: object = get_args(sub)[0]
+        if sup_origin is Literal:
+            return any(
+                type(value) is type(other) and value == other
+                for other in get_args(sup)
+            )
+        return _compatible(type(value), sup, upstream_is_sub, promote)
+    if sup_origin is Literal:
+        return False
+    if isinstance(sub, NewType):
+        return _compatible(sub.__supertype__, sup, upstream_is_sub, promote)
+    if isinstance(sup, NewType):
+        return False
     ndarray_result = _ndarray_compatible(sub, sup, upstream_is_sub, promote)
     if ndarray_result is not None:
         return ndarray_result
@@ -123,6 +161,10 @@ def _compatible(sub: object, sup: object, upstream_is_sub: bool, promote: bool) 
     if sub_as_tuple is not None:
         return _tuple_compatible(sub_as_tuple, sup, upstream_is_sub, promote)
 
+    protocol_result = _protocol_compatible(sub, sup, upstream_is_sub, promote)
+    if protocol_result is not None:
+        return protocol_result
+
     if promote and _promotes(sub, sup):
         return True
 
@@ -130,10 +172,7 @@ def _compatible(sub: object, sup: object, upstream_is_sub: bool, promote: bool) 
     sup_cls = sup if sup_origin is None else sup_origin
     if not (_is_class(sub_cls) and _is_class(sup_cls)):
         return False
-    try:
-        if not issubclass(sub_cls, sup_cls):
-            return False
-    except TypeError:
+    if not _issubclass(sub_cls, sup_cls):
         return False
 
     sup_args = get_args(sup)
@@ -145,6 +184,151 @@ def _compatible(sub: object, sup: object, upstream_is_sub: bool, promote: bool) 
     if sup_origin is Callable:
         return _callable_args_compatible(sub_args, sup_args, upstream_is_sub, promote)
     return _class_args_compatible(sub_args, sup_args, sup_cls, upstream_is_sub, promote)
+
+
+def _protocol_compatible(
+    sub: object, sup: object, upstream_is_sub: bool, promote: bool
+) -> bool | None:
+    """Compare ``sub`` with the protocol ``sup`` structurally, as pyright does.
+
+    ``sub`` must have every member of ``sup``, and where both declare a
+    member's type (an attribute's annotation, a method's positional parameters
+    and return type) those types must be compatible. ``None`` if ``sup`` is not a
+    protocol, or ``sub`` subclasses it explicitly and is compared as a class.
+    A comparison that comes back to itself, as with a protocol whose method
+    returns the protocol, is assumed to hold.
+    """
+    sup_cls = _class_of(sup)
+    if not (_is_class(sup_cls) and getattr(sup_cls, "_is_protocol", False)):
+        return None
+    sub_cls = _class_of(sub)
+    if not _is_class(sub_cls) or sup_cls in sub_cls.__mro__:
+        return None
+    with _assuming((sub, sup, upstream_is_sub)) as assumed:
+        if assumed:
+            return True
+        sub_types = _MemberTypes(sub, self_type=sub)
+        sup_types = _MemberTypes(sup, self_type=sub)
+        for name in sorted(get_protocol_members(sup_cls)):
+            if not sub_types.has(name):
+                return False
+            sub_type, sup_type = sub_types.get(name), sup_types.get(name)
+            if sub_type is None or sup_type is None:
+                continue
+            if not _compatible(sub_type, sup_type, upstream_is_sub, promote):
+                return False
+        return True
+
+
+def _class_of(tp: object) -> object:
+    origin = get_origin(tp)
+    return tp if origin is None else origin
+
+
+_in_progress = threading.local()
+
+
+@contextmanager
+def _assuming(comparison: tuple[object, ...]) -> Generator[bool]:
+    """Records ``comparison`` as in progress; yields whether it already was."""
+    pending: set[tuple[object, ...]] = _in_progress.__dict__.setdefault("pending", set())
+    try:
+        seen = comparison in pending
+    except TypeError:  # An unhashable type: not recorded, so not assumed either.
+        yield False
+        return
+    if seen:
+        yield True
+        return
+    pending.add(comparison)
+    try:
+        yield False
+    finally:
+        pending.discard(comparison)
+
+
+class _MemberTypes:
+    """The declared types of the members of a class, a protocol or a callable type.
+
+    The type parameters of a parameterised generic are replaced by its
+    arguments, and ``Self`` by ``self_type``.
+    """
+
+    def __init__(self, tp: object, self_type: object) -> None:
+        self._tp = tp
+        self._cls = cast("type", _class_of(tp))
+        params: tuple[object, ...] = getattr(self._cls, "__parameters__", ())
+        args = get_args(tp)
+        self._mapping: dict[object, object] = (
+            dict(zip(params, args, strict=True)) if len(params) == len(args) else {}
+        )
+        self._mapping[Self] = self_type
+
+    def has(self, name: str) -> bool:
+        if hasattr(self._cls, name):
+            return True
+        return any(name in _annotations(cls) for cls in self._cls.__mro__)
+
+    def get(self, name: str) -> object | None:
+        """The member's type, a ``Callable`` for a method; ``None`` if unknown."""
+        if name == "__call__" and _class_of(self._tp) is Callable:
+            return self._tp  # A callable type is its own `__call__`.
+        member = inspect.getattr_static(self._cls, name, None)
+        if isinstance(member, property):
+            member = member.fget
+            hints = _type_hints(member)
+            return None if hints is None else self._resolve(hints.get("return"))
+        if isinstance(member, staticmethod | classmethod):
+            func: object = cast("Any", member).__func__
+            if not isinstance(func, FunctionType):
+                return None
+            return self._method_type(func, bound=isinstance(member, classmethod))
+        if isinstance(member, FunctionType):
+            return self._method_type(member, bound=True)
+        for cls in self._cls.__mro__:
+            if name in _annotations(cls):
+                hints = _type_hints(cls)
+                return None if hints is None else self._resolve(hints.get(name))
+        return None
+
+    def _method_type(self, func: FunctionType, bound: bool) -> object | None:
+        """``Callable[[params], return]`` of ``func``, without ``self`` if ``bound``.
+
+        ``None`` unless every parameter is positional and every type is declared.
+        """
+        hints = _type_hints(func)
+        if hints is None or "return" not in hints:
+            return None
+        params = list(inspect.signature(func).parameters.values())[int(bound) :]
+        positional = (
+            inspect.Parameter.POSITIONAL_ONLY,
+            inspect.Parameter.POSITIONAL_OR_KEYWORD,
+        )
+        if any(p.kind not in positional or p.name not in hints for p in params):
+            return None
+        param_types = [self._resolve(hints[p.name]) for p in params]
+        return cast("Any", Callable)[param_types, self._resolve(hints["return"])]
+
+    def _resolve(self, tp: object) -> object | None:
+        if tp is None:
+            return None
+        if tp is Self:
+            return self._mapping[Self]
+        return _substitute(tp, self._mapping)
+
+
+def _annotations(cls: type) -> Mapping[str, object]:
+    try:
+        return inspect.get_annotations(cls)
+    except Exception:  # noqa: BLE001 - unresolvable annotations still name members
+        return {name: None for name in getattr(cls, "__annotations__", {})}
+
+
+def _type_hints(obj: object) -> dict[str, object] | None:
+    try:
+        return get_type_hints(obj)
+    except Exception:  # noqa: BLE001 - unresolvable annotations are unknown
+        return None
 
 
 _PROMOTIONS: dict[type, tuple[type, ...]] = {float: (int,), complex: (int, float)}
@@ -162,7 +346,18 @@ def _promotes(sub: object, sup: object) -> bool:
 
 
 def _normalize(tp: object) -> object:
+    """`None` as `NoneType`, and `Annotated[X, ...]` as `X`."""
+    while get_origin(tp) is Annotated:
+        tp = cast("Any", tp).__origin__
     return NoneType if tp is None else tp
+
+
+def _issubclass(cls: type, base: type) -> bool:
+    """`issubclass`, but by the MRO where it raises, as for a non-runtime protocol."""
+    try:
+        return issubclass(cls, base)
+    except TypeError:
+        return base in getattr(cls, "__mro__", ())
 
 
 def _type_var_bound(type_var: TypeVar) -> object | None:
@@ -487,10 +682,7 @@ def _args_as_base(
         base_cls = orig_base if _is_class(orig_base) else get_origin(orig_base)
         if not _is_class(base_cls):
             continue
-        try:
-            if not issubclass(base_cls, base):
-                continue
-        except TypeError:
+        if not _issubclass(base_cls, base):
             continue
         base_args = tuple(_substitute(a, mapping) for a in get_args(orig_base))
         found = _args_as_base(base_cls, base_args, base)

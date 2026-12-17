@@ -7,7 +7,7 @@ import typing
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from types import FunctionType, GenericAlias, MethodType, NoneType
-from typing import Any, Final, TypeVarTuple, Unpack, get_args, get_origin
+from typing import Annotated, Any, Final, TypeVarTuple, Unpack, get_args, get_origin
 
 from realtime_pipeline.utils.typings import is_type_compatible
 
@@ -33,7 +33,7 @@ class SlotLayout:
 
     Leading fixed slots, then at most one variadic part taking any number of
     upstreams, then trailing fixed slots. Each entry is the slot's type, with
-    `None` normalised to `NoneType`, or `UNKNOWN`.
+    `None` normalised to `NoneType` and `Annotated` metadata dropped, or `UNKNOWN`.
     """
 
     leading: tuple[object, ...] = ()
@@ -189,6 +189,9 @@ def is_unpacked(arg: object) -> bool:
 
 
 def _normalize(tp: object) -> object:
+    """`None` as `NoneType`, and `Annotated[X, ...]` as `X`."""
+    while get_origin(tp) is Annotated:
+        tp = typing.cast("Any", tp).__origin__
     return NoneType if tp is None else tp
 
 

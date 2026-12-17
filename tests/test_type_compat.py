@@ -3,13 +3,19 @@
 import unittest
 from collections import Counter, OrderedDict, deque, namedtuple
 from collections.abc import Callable, Iterable, Mapping, MutableSequence, Sequence
+from enum import Enum
 from typing import (
+    Annotated,
     Any,
     Concatenate,
     Generic,
+    Literal,
     NamedTuple,
+    NewType,
     Optional,
     ParamSpec,
+    Protocol,
+    Self,
     TypeVar,
     TypeVarTuple,
     Union,
@@ -17,6 +23,7 @@ from typing import (
 )
 
 from realtime_pipeline import Node
+from tests.test_pep646_runtime import UpstreamCheckCase
 
 T = TypeVar("T")
 P = ParamSpec("P")
@@ -710,6 +717,259 @@ class TestNumericPromotion(CompatTestCase):
         self.assertRejected(Box[int], Box[float])
         self.assertRejected(list[Sequence[int]], list[Sequence[float]])
         self.assertRejected(Sequence[list[int]], Sequence[list[float]])
+
+
+class TestAnnotated(CompatTestCase):
+    def test_metadata_is_ignored_on_both_sides(self):
+        self.assertAccepted(Annotated[int, "ms"], int)
+        self.assertAccepted(int, Annotated[int, "ms"])
+        self.assertAccepted(Annotated[bool, "flag"], Annotated[int, "ms"])
+        self.assertRejected(Annotated[int, "ms"], str)
+        self.assertRejected(str, Annotated[int, "ms"])
+
+    def test_metadata_is_ignored_when_nested(self):
+        self.assertAccepted(list[Annotated[int, "ms"]], list[int])
+        self.assertAccepted(dict[str, int], Mapping[str, Annotated[int, "ms"]])
+        self.assertRejected(list[Annotated[int, "ms"]], list[str])
+
+    def test_slot_types_drop_the_metadata(self):
+        def sink(value: Annotated[int, "ms"]) -> None: ...
+
+        for name, node in (
+            ("declared", Node[Annotated[int, "ms"], None](wait_on_no_upstream="error")),
+            ("target", Node(target=sink, wait_on_no_upstream="error")),
+        ):
+            with (
+                self.subTest(slots=name),
+                self.assertRaisesRegex(TypeError, r"its slots \(<class 'int'>\)"),
+            ):
+                node.subscribe_to(Node[None, str](wait_on_no_upstream="ignore"))
+
+    def test_target_annotation_with_metadata(self):
+        def sink(value: Annotated[int, "ms"]) -> None: ...
+
+        Node[int, None](target=sink, wait_on_no_upstream="error").subscribe_to(
+            Node[None, bool](wait_on_no_upstream="ignore")
+        )
+        with self.assertRaises(TypeError):
+            Node(target=sink, wait_on_no_upstream="error").subscribe_to(
+                Node[None, str](wait_on_no_upstream="ignore")
+            )
+
+
+class Color(Enum):
+    RED = 1
+    GREEN = 2
+
+
+class TestLiteral(CompatTestCase):
+    def test_literal_upstream_is_accepted_as_the_type_of_its_values(self):
+        self.assertAccepted(Literal["a"], str)
+        self.assertAccepted(Literal["a", "b"], str)
+        self.assertAccepted(Literal[True], int)
+        self.assertAccepted(Literal[1], float)
+        self.assertAccepted(Literal[Color.RED], Color)
+        self.assertAccepted(Literal["a", 1], str | int)
+        self.assertAccepted(Literal[None], None)
+        self.assertRejected(Literal["a", 1], str)
+        self.assertRejected(Literal[1], str)
+
+    def test_literal_downstream_rejects_the_plain_type(self):
+        self.assertRejected(str, Literal["a"])
+        self.assertRejected(bool, Literal[True, False])
+        self.assertRejected(Color, Literal[Color.RED])
+
+    def test_literals_compare_their_values(self):
+        self.assertAccepted(Literal["a"], Literal["a", "b"])
+        self.assertAccepted(Literal["b", "a"], Literal["a", "b"])
+        self.assertAccepted(Literal["a"], Literal["a"] | Literal["b"])
+        self.assertAccepted(Literal["a", "b"], Literal["a"] | Literal["b"])
+        self.assertRejected(Literal["a", "c"], Literal["a", "b"])
+        self.assertRejected(Literal[1], Literal[True])
+        self.assertRejected(Literal[True], Literal[1])
+
+    def test_literals_are_compared_when_nested(self):
+        self.assertAccepted(list[Literal["a"]], Sequence[str])
+        self.assertAccepted(tuple[Literal[1], str], tuple[int, str])
+        self.assertRejected(list[str], list[Literal["a"]])
+
+
+UserId = NewType("UserId", int)
+OrderId = NewType("OrderId", int)
+AdminId = NewType("AdminId", UserId)
+
+
+class TestNewType(CompatTestCase):
+    def test_new_type_upstream_is_accepted_as_its_supertype(self):
+        self.assertAccepted(UserId, int)
+        self.assertAccepted(UserId, float)
+        self.assertAccepted(AdminId, UserId)
+        self.assertAccepted(AdminId, int)
+        self.assertAccepted(list[UserId], Sequence[int])
+
+    def test_new_type_downstream_accepts_only_itself(self):
+        self.assertAccepted(UserId, UserId)
+        self.assertRejected(int, UserId)
+        self.assertRejected(OrderId, UserId)
+        self.assertRejected(UserId, AdminId)
+        self.assertRejected(list[int], list[UserId])
+
+
+class HasData(Protocol):
+    def data(self) -> bytes: ...
+
+
+class HasMoreData(HasData, Protocol):
+    def more(self) -> int: ...
+
+
+class HasSize(Protocol):
+    size: int
+
+
+class Reader(Protocol[T_co]):
+    def read(self) -> T_co: ...
+
+
+class TakesInt(Protocol):
+    def write(self, item: int, /) -> None: ...
+
+
+class IntCallback(Protocol):
+    def __call__(self, item: int, /) -> None: ...
+
+
+class Chained(Protocol):
+    def next(self) -> "Chained": ...
+
+
+class Addable(Protocol):
+    def add(self, other: Self) -> Self: ...
+
+
+class Camera:
+    def data(self) -> bytes:
+        return b""
+
+
+class Microphone:
+    def data(self) -> str:
+        return ""
+
+
+class Blank:
+    pass
+
+
+class ExplicitCamera(HasData):
+    def data(self) -> bytes:
+        return b""
+
+
+class Sized3:
+    size: int = 3
+
+
+class IntReader:
+    def read(self) -> int:
+        return 0
+
+
+class GenericReader(Generic[T]):
+    def read(self) -> T:
+        raise NotImplementedError
+
+
+class ObjectWriter:
+    def write(self, item: object, /) -> None: ...
+
+
+class BoolWriter:
+    def write(self, item: bool, /) -> None: ...
+
+
+class Link:
+    def next(self) -> "Link":
+        return self
+
+
+class Money:
+    def add(self, other: "Money") -> "Money":
+        return self
+
+
+class TestProtocols(CompatTestCase):
+    def test_structural_implementation_is_accepted(self):
+        self.assertAccepted(Camera, HasData)
+        self.assertAccepted(Sized3, HasSize)
+        self.assertAccepted(list[Camera], Sequence[HasData])
+
+    def test_missing_or_mismatched_members_are_rejected(self):
+        self.assertRejected(Blank, HasData)
+        self.assertRejected(Microphone, HasData)
+        self.assertRejected(Camera, HasSize)
+
+    def test_explicit_subclass_is_accepted(self):
+        self.assertAccepted(ExplicitCamera, HasData)
+
+    def test_protocols_compare_with_each_other(self):
+        self.assertAccepted(HasMoreData, HasData)
+        self.assertRejected(HasData, HasMoreData)
+        self.assertRejected(HasData, Camera)
+
+    def test_generic_protocol_substitutes_its_parameters(self):
+        self.assertAccepted(IntReader, Reader[int])
+        self.assertAccepted(IntReader, Reader[float])
+        self.assertAccepted(IntReader, Reader)
+        self.assertRejected(IntReader, Reader[str])
+        self.assertAccepted(GenericReader[int], Reader[int])
+        self.assertRejected(GenericReader[str], Reader[int])
+
+    def test_method_parameters_are_contravariant(self):
+        self.assertAccepted(ObjectWriter, TakesInt)
+        self.assertRejected(BoolWriter, TakesInt)
+
+    def test_callable_is_compared_with_a_callback_protocol(self):
+        self.assertAccepted(Callable[[object], None], IntCallback)
+        self.assertRejected(Callable[[bool], None], IntCallback)
+        self.assertRejected(Callable[[int], None], HasData)
+
+    def test_recursive_protocols_terminate(self):
+        self.assertAccepted(Link, Chained)
+        self.assertAccepted(Money, Addable)
+        self.assertRejected(Camera, Chained)
+
+    def test_target_annotated_with_a_protocol(self):
+        def sink(frame: HasData) -> None: ...
+
+        node = Node[Camera, None](target=sink, wait_on_no_upstream="error")
+        node.subscribe_to(Node[None, Camera](wait_on_no_upstream="ignore"))
+        with self.assertRaises(TypeError):
+            Node(target=sink, wait_on_no_upstream="error").subscribe_to(
+                Node[None, Microphone](wait_on_no_upstream="ignore")
+            )
+
+
+
+class TestSpecialFormsAtRuntime(UpstreamCheckCase):
+    """Data typed with the forms above passes the runtime check, wrong data does not."""
+
+    def test_annotated(self):
+        self.assertAccepted(1, Annotated[int, "ms"])
+        self.assertRejected("1", Annotated[int, "ms"])
+
+    def test_literal(self):
+        self.assertAccepted("a", Literal["a", "b"])
+        self.assertRejected("c", Literal["a", "b"])
+
+    def test_new_type(self):
+        self.assertAccepted(1, UserId)
+        self.assertRejected("1", UserId)
+
+    def test_protocol(self):
+        camera = Camera()
+        self.assertAccepted(camera, HasData)
+        self.assertRejected(Blank(), HasData)
 
 
 if __name__ == "__main__":

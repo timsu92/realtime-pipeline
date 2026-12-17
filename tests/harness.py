@@ -25,6 +25,26 @@ def _block_forever(*_: object) -> NoReturn:
     raise AssertionError("_NEVER is never set")
 
 
+def wait_until(
+    condition: Callable[[], bool], timeout: float = 2.0, what: str = "a condition"
+) -> None:
+    """Polls `condition` every millisecond; raises `AssertionError` after `timeout`."""
+    deadline = time.monotonic() + timeout
+    while not condition():
+        if time.monotonic() > deadline:
+            raise AssertionError(f"timed out waiting for {what}")
+        time.sleep(0.001)
+
+
+def wait_for_data(*nodes: AnyNode, after: int = 0, timeout: float = 2.0) -> None:
+    """Waits until each of `nodes` has produced more than `after` data."""
+    wait_until(
+        lambda: all(node._produced_count > after for node in nodes),  # pyright: ignore[reportPrivateUsage]
+        timeout,
+        "an upstream to produce data",
+    )
+
+
 def park(*nodes: AnyNode) -> None:
     """Makes `nodes` idle without stopping their threads.
 
@@ -119,17 +139,13 @@ class Run:
     def start_producing(self, *nodes: AnyNode, timeout: float = 2.0) -> None:
         """Starts `nodes` and waits until each has produced data."""
         self.start(*nodes)
-        deadline = time.monotonic() + timeout
-        while any(node._produced_count == 0 for node in nodes):  # pyright: ignore[reportPrivateUsage]
-            if time.monotonic() > deadline:
-                raise AssertionError("an upstream produced no data")
-            time.sleep(0.001)
+        wait_for_data(*nodes, timeout=timeout)
 
     def wait_for(self, recorder: Recorder, timeout: float = 2.0) -> None:
         """Waits until `recorder` is called or a node raises."""
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline and not (recorder.calls or self.errors):
-            time.sleep(0.01)
+        wait_until(
+            lambda: bool(recorder.calls or self.errors), timeout, "a call or an error"
+        )
 
     def _hook(self, args: threading.ExceptHookArgs) -> None:
         if args.exc_value is not None:

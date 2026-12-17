@@ -7,6 +7,7 @@ from typing import (
     Any,
     Generic,
     Literal,
+    NamedTuple,
     NoReturn,
     Protocol,
     Self,
@@ -1625,6 +1626,8 @@ class _Target1With1Defaults(Protocol[_P1_contra, _R_co]):
 TypeCheckLevel: TypeAlias = Literal["all", "first", "off"]
 WaitPolicy: TypeAlias = Literal[True, "warn_once", "warn_always", "ignore", "error"]
 
+_AnyNode: TypeAlias = Node[*tuple[Any, ...], Any]
+
 @final
 class Missing:
     """Type of `MISSING`, the placeholder for an upstream that is not there.
@@ -1640,6 +1643,22 @@ class Missing:
     def __reduce__(self) -> str: ...
 
 MISSING: typing.Final[Missing]
+
+class _Wiring(NamedTuple):
+    """A node's upstreams and the slots they feed.
+
+    Replaced as a whole, never mutated, so the running thread reads it without
+    the lock and types are not compared per datum.
+    """
+
+    upstreams: list[_AnyNode | None]
+    slots: tuple[AssignedSlot, ...]
+
+class _Feed(NamedTuple):
+    """Where one argument passed to the target comes from."""
+
+    upstream: _AnyNode | None
+    slot_type: object
 
 class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
     """A thread that processes the newest time-aligned data from its upstream nodes.
@@ -1664,13 +1683,13 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
     _used_data_time: list[Timestamp]
     _used_data_time_lock: Incomplete
     _process_start: float | None
-    _last_downstream_gots: dict[Node[*tuple[Any, ...], Any], Timestamp]
+    _last_downstream_gots: dict[_AnyNode, Timestamp]
     _subscribe_lock: Incomplete
     _wiring_changed: Incomplete
     acceptable_time_bias: float
     _check_upstream_types: TypeCheckLevel
     _check_downstream_type: TypeCheckLevel
-    _wiring: tuple[list[Node[*tuple[Any, ...], Any] | None], tuple[AssignedSlot, ...]]
+    _wiring: Incomplete
     wait_on_no_upstream: WaitPolicy
     __warn_no_upstream_shown: bool
     target: Callable[[*UpstreamT], DownstreamT] | None
@@ -5337,11 +5356,11 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
             TypeError: If no assignment of the upstreams to slots fits their types.
         """
     def _assign(
-        self, upstreams: Sequence[Node[*tuple[Any, ...], Any] | None], *, by_type: bool
+        self, upstreams: Sequence[_AnyNode | None], *, by_type: bool
     ) -> tuple[AssignedSlot, ...] | None:
         """Assigns `upstreams` (`None` for a hole) to slots, by type or by count only."""
     def _assignment(
-        self, upstreams: Sequence[Node[*tuple[Any, ...], Any] | None]
+        self, upstreams: Sequence[_AnyNode | None]
     ) -> tuple[AssignedSlot, ...]:
         """The slots `upstreams` currently feed.
 
@@ -5349,15 +5368,11 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         longer fit, which happens only if the check was turned on after subscribing.
         """
     @property
-    def _upstreams(self) -> list[Node[*tuple[Any, ...], Any] | None]:
+    def _upstreams(self) -> list[_AnyNode | None]:
         """The upstreams in subscription order, `None` for a hole. Do not mutate."""
-    def _set_wiring(
-        self, upstreams: list[Node[*tuple[Any, ...], Any] | None]
-    ) -> None: ...
+    def _set_wiring(self, upstreams: list[_AnyNode | None]) -> None: ...
     @staticmethod
-    def _describe_upstreams(
-        upstreams: Sequence[Node[*tuple[Any, ...], Any] | None],
-    ) -> str: ...
+    def _describe_upstreams(upstreams: Sequence[_AnyNode | None]) -> str: ...
     @deprecated(
         "unsubscribe is deprecated as of 0.3.0. Use `unsubscribe_from` instead."
     )
@@ -5375,23 +5390,17 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         variadic part is removed, so the target receives one argument fewer.
         """
     def _query_availables(
-        self, downstream: Node[*tuple[Any, ...], Any], block: bool = True
+        self, downstream: _AnyNode, block: bool = True
     ) -> list[Timestamp]:
         """Tries to query available data timestamps for the downstream node.
         If `block` is True, it will return with currently available timestamps or block until one is available.
         If `block` is False, it will return immediately with available timestamps or an empty list.
         """
-    def _give_data(
-        self, timestamp: Timestamp, subscriber: Node[*tuple[Any, ...], Any]
-    ) -> DownstreamT: ...
+    def _give_data(self, timestamp: Timestamp, subscriber: _AnyNode) -> DownstreamT: ...
     def _get_from_upstream(self) -> tuple[tuple[*UpstreamT], Timestamp]: ...
     def _fetch_from_upstream(
         self,
-    ) -> tuple[
-        tuple[*UpstreamT],
-        Timestamp,
-        tuple[tuple[Node[*tuple[Any, ...], Any] | None, object], ...],
-    ]:
+    ) -> tuple[tuple[*UpstreamT], Timestamp, tuple[_Feed, ...]]:
         """Waits for time-aligned data from the upstreams.
 
         Returns the data, its timestamp, and for each datum the upstream it came
@@ -5402,15 +5411,11 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         """
     def _fill_slots(
         self,
-        upstreams: Sequence[Node[*tuple[Any, ...], Any] | None],
+        upstreams: Sequence[_AnyNode | None],
         slots: Sequence[AssignedSlot],
-        datas: Mapping[Node[*tuple[Any, ...], Any], object],
+        datas: Mapping[_AnyNode, object],
         timestamp: Timestamp,
-    ) -> tuple[
-        tuple[*UpstreamT],
-        Timestamp,
-        tuple[tuple[Node[*tuple[Any, ...], Any] | None, object], ...],
-    ]:
+    ) -> tuple[tuple[*UpstreamT], Timestamp, tuple[_Feed, ...]]:
         """Puts the data each upstream gave, in order, into one argument per slot.
 
         A fixed slot without data (a hole, a fixed slot no upstream reaches, or an
@@ -5419,10 +5424,7 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         data is left out.
         """
     def _check_data_matches_expected_upstream(
-        self,
-        data: tuple[*UpstreamT],
-        level: TypeCheckLevel,
-        feeds: tuple[tuple[Node[*tuple[Any, ...], Any] | None, object], ...],
+        self, data: tuple[*UpstreamT], level: TypeCheckLevel, feeds: tuple[_Feed, ...]
     ) -> None:
         """
         Runtime check that the received data matches the types of the slots it feeds.

@@ -59,11 +59,13 @@ def restore_type_alias_values(stub: str) -> str:
     """Puts back the values of module-level `X: TypeAlias = ...` assignments.
 
     stubgen keeps only `X: TypeAlias` when it cannot print the value, as with
-    `Literal["a", "b"]`, which leaves the alias without a meaning, and prints
-    `Literal[True, "a"]` without the quotes. The values are copied from the
-    source as written.
+    `Literal["a", "b"]`, which leaves the alias without a meaning, and drops an
+    alias whose value is a string (a forward reference) altogether. The values
+    are copied from the source as written; dropped aliases go before the first
+    class.
     """
     tree = ast.parse(SOURCE.read_text(encoding="utf-8"))
+    dropped: list[str] = []
     for node in tree.body:
         if not (
             isinstance(node, ast.AnnAssign)
@@ -74,12 +76,24 @@ def restore_type_alias_values(stub: str) -> str:
             continue
         name = node.target.id
         definition = f"{name}: TypeAlias = {ast.unparse(node.value)}"
-        stub = re.sub(
+        stub, count = re.subn(
             rf"^{re.escape(name)}: TypeAlias(?: = .*)?$",
             lambda _: definition,  # noqa: B023 (re.sub calls it right away)
             stub,
             flags=re.MULTILINE,
         )
+        if count == 0:
+            dropped.append(definition)
+    if dropped:
+        stub, count = re.subn(
+            r"^class ",
+            lambda match: "\n".join(dropped) + "\n\n" + match.group(0),
+            stub,
+            count=1,
+            flags=re.MULTILINE,
+        )
+        if count != 1:
+            raise ValueError("the stub defines no class")
     return stub
 
 

@@ -313,9 +313,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
             copy_from_upstream (bool): Whether to `copy.deepcopy` every datum received from an upstream before passing it to the target. Defaults to False.
                 A node hands the very object it produced to every downstream, so a target that mutates its input (`data.append(...)`, writing into an array) changes the upstream's stored data and what the upstream's other downstreams receive. Type checking does not guard against this: a `list[bool]` upstream feeds a `list[int]` slot, and a `list[int]` upstream a `list[float]` slot, so a target may even put items of the wrong type into a list other nodes read as `list[bool]` or `list[int]`.
                 Enable it on a node whose target mutates its input, so the mutations stay inside this node. The cost is one deep copy per received datum, in time and memory, which for large data such as images can exceed the target's own work.
-                Parameter defaults that fill empty slots under "ignore" are not copied. The runtime check of `check_upstream_types` sees the copy, which is what the target receives. If the upstream also has `copy_for_downstream`, the datum is copied once, not twice.
+                Parameter defaults that fill empty slots under "ignore" are not copied. The runtime check of `check_upstream_types` sees the copy, which is what the target receives. If the upstream also has `copy_for_downstream`, the datum is copied once, not twice. The copy is made in this node's thread while it fetches the data, so a `ProgressManager` counts it as waiting for upstream, not as processing time.
             copy_for_downstream (bool): Whether to `copy.deepcopy` this node's output every time it is handed to a downstream, so each downstream receives its own copy. Defaults to False.
-                Enable it on a node whose downstreams mutate their input, instead of `copy_from_upstream` on each of them. The cost is one deep copy per downstream per datum handed out. Data dropped before any downstream takes it is never copied.
+                Enable it on a node whose downstreams mutate their input, instead of `copy_from_upstream` on each of them. The cost is one deep copy per downstream per datum handed out. Data dropped before any downstream takes it is never copied. Each copy is made in the receiving downstream's thread, so a `ProgressManager` counts it as that downstream waiting for upstream, not as processing time.
         """
         if target is not None:
             check_target_parameters(target)
@@ -477,12 +477,11 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         (`bool` feeds `int`, `list[bool]` feeds `list[int]`). Numeric promotion is
         accepted wherever a subclass is (`int` feeds `float`, `list[int]` feeds
         `list[float]`, and `int` or `float` feeds `complex`), except in ndarray
-        dtypes. A downstream may
-        accept anything with `Any`, `object`, an unbound `TypeVar` or a bare
-        generic such as `list`, also at a single position as in `dict[str, Any]`.
-        An upstream that declares `Any` is accepted only where the downstream
-        accepts anything. Every member of an upstream union must be accepted, so
-        `int | None` does not feed `int`.
+        dtypes. A downstream may accept anything with `Any`, `object`, an unbound
+        `TypeVar` or a bare generic such as `list`, also at a single position as in
+        `dict[str, Any]`. An upstream that declares `Any` is accepted only where the
+        downstream accepts anything. Every member of an upstream union must be
+        accepted, so `int | None` does not feed `int`.
 
         Accepting `bool` where `int` is expected means the target may receive
         `True`/`False`, which behave differently from `1`/`0` in places:
@@ -494,17 +493,15 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
           picks a `bool` registration over an `int` one
         - subtracting NumPy bool arrays raises `TypeError`
 
-        Upstream and downstream share the data object, so a target that mutates a
-        `list[bool]` it received as `list[int]` (or a `list[int]` as `list[float]`)
-        can put items of the wrong type into the upstream's data. Enable
-        `copy_from_upstream` on this node, or `copy_for_downstream` on the
-        upstream, to give the target its own copy.
+        Data is shared with the upstream unless `copy_from_upstream` or
+        `copy_for_downstream` is enabled, which matters for a target that mutates
+        its input (see those options).
 
         Raises:
             ValueError: If upstream node is already subscribed, if `position` points
                 at a fixed slot that is already filled and does not insert into the
-                variadic part, or if this node has no slot
-                left for another upstream.
+                variadic part, or if this node has no slot left for another
+                upstream.
             IndexError: If `position` is out of range.
             TypeError: If no assignment of the upstreams to slots fits their types.
         """

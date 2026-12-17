@@ -335,6 +335,13 @@ class TestCallables(CompatTestCase):
                 self.assertRejected(returns_int, Callable[[int], int])
                 self.assertRejected(Callable[[int], int], returns_str)
 
+    def test_stdlib_base_chains_apply_inside_callables(self):
+        self.assertAccepted(Callable[[Sequence[int]], int], Callable[[list[int]], int])
+        self.assertRejected(Callable[[list[int]], int], Callable[[Sequence[int]], int])
+        self.assertRejected(Callable[[Sequence[str]], int], Callable[[list[int]], int])
+        self.assertAccepted(Callable[[], list[int]], Callable[[], Sequence[int]])
+        self.assertRejected(Callable[[], list[str]], Callable[[], Sequence[int]])
+
 
 if __name__ == "__main__":
     unittest.main()

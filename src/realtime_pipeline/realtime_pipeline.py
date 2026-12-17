@@ -63,8 +63,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         Args:
             acceptable_time_bias (float): The maximum acceptable time difference for aligning data from upstream nodes.
             target (Callable): The processing function for this node. Can be supplied by overriding the `run` method instead as well. Please check the implementation of `run` method for more details.
-            args (Iterable): Positional arguments for the target function.
-            kwargs (Mapping): Keyword arguments for the target function.
+            args (Iterable): Passed to threading.Thread.__init__.
+            kwargs (Mapping): Passed to threading.Thread.__init__.
             name (str): Name of the thread and logging functions.
             daemon (bool): Whether this thread is a daemon thread.
             progress_manager (ProgressManager): Optional progress manager to report progress to.

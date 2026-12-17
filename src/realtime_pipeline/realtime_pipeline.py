@@ -128,7 +128,11 @@ def _always_fits(_upstream: object, _slot: object) -> bool:
 
 
 def _to_type_check_level(option: str, value: object) -> TypeCheckLevel:
-    """Normalises a check option, converting the deprecated `True`/`False` with a warning."""
+    """Normalises a check option, converting the deprecated `True`/`False` with a warning.
+
+    Raises `TypeError` for a value that is not a string, and `ValueError` for any
+    other string.
+    """
     if isinstance(value, bool):
         replacement: TypeCheckLevel = "first" if value else "off"
         warnings.warn(
@@ -138,10 +142,13 @@ def _to_type_check_level(option: str, value: object) -> TypeCheckLevel:
             stacklevel=_user_stacklevel(),
         )
         return replacement
+    message = f'`{option}` must be "all", "first" or "off", got {value!r}'
+    if not isinstance(value, str):
+        raise TypeError(message)
     for level in _TYPE_CHECK_LEVELS:
         if value == level:
             return level
-    raise ValueError(f'`{option}` must be "all", "first" or "off", got {value!r}')
+    raise ValueError(message)
 
 
 _AnyNode: TypeAlias = "Node[*tuple[Any, ...], Any]"

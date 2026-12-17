@@ -267,6 +267,15 @@ class TestDeprecatedBooleanOptions(unittest.TestCase):
         with self.assertRaises(ValueError):
             Node(wait_on_no_upstream=True, check_upstream_types="some")  # pyright: ignore[reportArgumentType]
 
+    def test_value_of_another_type_is_a_type_error(self):
+        for value in (1, None, ["all"]):
+            with self.subTest(value=value):
+                with self.assertRaises(TypeError):
+                    Node(wait_on_no_upstream=True, check_upstream_types=value)  # pyright: ignore[reportArgumentType]
+                node = Node(wait_on_no_upstream=True)
+                with self.assertRaises(TypeError):
+                    node.check_downstream_type = value  # pyright: ignore[reportAttributeAccessIssue]
+
 
 if __name__ == "__main__":
     unittest.main()

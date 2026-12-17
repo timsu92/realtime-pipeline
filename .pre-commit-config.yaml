@@ -30,5 +30,6 @@ repos:
         name: regenerate realtime_pipeline.pyi
         entry: uv run python scripts/gen_stub.py
         language: system
-        files: ^(src/realtime_pipeline/realtime_pipeline\.pyi?|scripts/gen_stub\.py)$
+        # pyproject.toml and uv.lock pin stubgen (mypy) and ruff, which shape the stub.
+        files: ^(src/realtime_pipeline/realtime_pipeline\.pyi?|scripts/gen_stub\.py|pyproject\.toml|uv\.lock)$
         pass_filenames: false

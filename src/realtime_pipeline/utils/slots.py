@@ -63,7 +63,11 @@ class SlotLayout:
 
     def describe(self) -> str:
         """The slot types in order, the variadic part written as `*T...`."""
-        return _describe_layout(self)
+        parts = [repr(tp) for tp in self.leading]
+        if self.has_variadic:
+            parts.append(f"*{self.variadic!r}...")
+        parts += [repr(tp) for tp in self.trailing]
+        return f"({', '.join(parts)})"
 
     def assign(
         self, entries: Sequence[object], fits: Callable[[object, object], bool]
@@ -328,8 +332,8 @@ def merge_layouts(
 
     def conflict(detail: str) -> TypeError:
         return TypeError(
-            f"Node {node} declares upstreams {_describe_layout(declared)}, "
-            f"but its target accepts {_describe_layout(from_target)}: {detail}"
+            f"Node {node} declares upstreams {declared.describe()}, "
+            f"but its target accepts {from_target.describe()}: {detail}"
         )
 
     target_fixed = from_target.leading
@@ -366,14 +370,6 @@ def merge_layouts(
         if not is_type_compatible(declared_type, accepted_type):
             raise conflict(f"{declared_type} is not accepted as {accepted_type}")
     return declared
-
-
-def _describe_layout(layout: SlotLayout) -> str:
-    parts = [repr(tp) for tp in layout.leading]
-    if layout.has_variadic:
-        parts.append(f"*{layout.variadic!r}...")
-    parts += [repr(tp) for tp in layout.trailing]
-    return f"({', '.join(parts)})"
 
 
 def node_type_args(node: object, node_class: type) -> tuple[object, ...] | None:

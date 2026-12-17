@@ -1,4 +1,4 @@
-"""Subscribe-time type compatibility, observed through ``Node.subscribe_to``."""
+"""Subscribe-time type compatibility, observed through `Node.subscribe_to`."""
 
 import unittest
 from collections import Counter, OrderedDict, deque, namedtuple
@@ -31,7 +31,7 @@ Ts = TypeVarTuple("Ts")
 
 
 def connect(upstream_type: Any, downstream_expects: Any) -> None:
-    """Subscribe a node expecting ``downstream_expects`` to one producing ``upstream_type``."""
+    """Subscribe a node expecting `downstream_expects` to one producing `upstream_type`."""
     upstream = Node[None, upstream_type](wait_on_no_upstream="ignore")
     downstream = Node[downstream_expects, None](wait_on_no_upstream="error")
     downstream.subscribe_to(upstream)
@@ -135,14 +135,14 @@ class Frames(list[int]):
 
 
 class Opaque:
-    """A virtual ``Sequence`` whose item type neither Python nor typeshed knows."""
+    """A virtual `Sequence` whose item type neither Python nor typeshed knows."""
 
 
 Sequence.register(Opaque)
 
 
 class TestStdlibBaseChains(CompatTestCase):
-    """Stdlib classes have no ``__orig_bases__``; their bases come from typeshed."""
+    """Stdlib classes have no `__orig_bases__`; their bases come from typeshed."""
 
     def test_builtin_containers_fit_their_abstract_bases(self):
         self.assertAccepted(list[int], Sequence[int])
@@ -297,7 +297,7 @@ class Pairwise(Node[*Ts, T], Generic[T, *Ts]):
 
 
 class TestDeclaredTypes(unittest.TestCase):
-    """Upstream and downstream types are read from ``Node[...]`` and subclass bases."""
+    """Upstream and downstream types are read from `Node[...]` and subclass bases."""
 
     TYPED_FACTORIES = (("inherited", Inherited), ("direct", Direct))
 
@@ -675,7 +675,7 @@ class Box2(Generic[T_co]):
 
 
 class TestNumericPromotion(CompatTestCase):
-    """``int`` → ``float`` and ``int``/``float`` → ``complex``, as PEP 484 and pyright allow."""
+    """`int` → `float` and `int`/`float` → `complex`, as PEP 484 and pyright allow."""
 
     def test_scalars_are_promoted(self):
         self.assertAccepted(int, float)

@@ -5329,23 +5329,23 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         and slots of unknown type, the assignment is by count only.
 
         Types are compared recursively with subtype rules, so nested parameters must
-        match (``list[int]`` does not feed ``list[str]``) and subclasses are accepted
-        (``bool`` feeds ``int``, ``list[bool]`` feeds ``list[int]``). A downstream may
-        accept anything with ``Any``, ``object``, an unbound ``TypeVar`` or a bare
-        generic such as ``list``, also at a single position as in ``dict[str, Any]``.
-        An upstream that declares ``Any`` is accepted only where the downstream
+        match (`list[int]` does not feed `list[str]`) and subclasses are accepted
+        (`bool` feeds `int`, `list[bool]` feeds `list[int]`). A downstream may
+        accept anything with `Any`, `object`, an unbound `TypeVar` or a bare
+        generic such as `list`, also at a single position as in `dict[str, Any]`.
+        An upstream that declares `Any` is accepted only where the downstream
         accepts anything. Every member of an upstream union must be accepted, so
-        ``int | None`` does not feed ``int``.
+        `int | None` does not feed `int`.
 
-        Accepting ``bool`` where ``int`` is expected means the target may receive
-        ``True``/``False``, which behave differently from ``1``/``0`` in places:
+        Accepting `bool` where `int` is expected means the target may receive
+        `True`/`False`, which behave differently from `1`/`0` in places:
 
-        - ``f"{True}"``, ``str(True)`` and ``json.dumps(True)`` give ``True``/``true``,
-          not ``1``
-        - ``~True`` is ``-2`` and deprecated since Python 3.12
-        - ``type(x) is int`` is false for a bool, and ``functools.singledispatch``
-          picks a ``bool`` registration over an ``int`` one
-        - subtracting NumPy bool arrays raises ``TypeError``
+        - `f"{True}"`, `str(True)` and `json.dumps(True)` give `True`/`true`,
+          not `1`
+        - `~True` is `-2` and deprecated since Python 3.12
+        - `type(x) is int` is false for a bool, and `functools.singledispatch`
+          picks a `bool` registration over an `int` one
+        - subtracting NumPy bool arrays raises `TypeError`
 
         Raises:
             ValueError: If upstream node is already subscribed, if `position` points

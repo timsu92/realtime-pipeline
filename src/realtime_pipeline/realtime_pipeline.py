@@ -258,7 +258,36 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
                 - True: Block and wait indefinitely for upstream data.
                 - "warn_once": Log a warning once, then wait for upstream data.
                 - "warn_always": Log a warning each time and wait for upstream data.
-                - "ignore": Do not wait; proceed immediately. The target still receives one argument per slot: every empty slot (a hole, or a fixed slot no upstream reaches) receives the default of its target parameter, or `MISSING` if the parameter has no default (or the node has no target, as when `run` is overridden). An upstream that has not produced any data yet is treated the same way (left out if it is in the variadic part), and the other upstreams are time-aligned among themselves; if none of them has produced data yet, the node waits for the first. With every slot empty, the target receives only these defaults and `MISSING` at the current time; a node without slots is called with no arguments. Every target parameter without a default must be annotated `X | Missing`, both for pyright (the `__init__` overloads for "ignore" require it) and for the runtime check, which raises TypeError when `MISSING` reaches a slot not typed `X | Missing`. A parameter with a default is a slot as well, and receives its default when empty; the default is checked against the slot type like any other value. If pyright reports `No overloads for "__init__" match the provided arguments` together with `Argument of type "Literal['ignore']" cannot be assigned to parameter "wait_on_no_upstream"`, a target parameter without a default is missing `| Missing`: pyright reports the last overload it tried, so the message never names `Missing`. pyright cannot infer the slots of a lambda, because lambda parameters have no annotations: it matches the first overload that fits, so the node's types stay unsolved and a parameter with a default may still be inferred as `X | Missing` or absorbed into `*args`. Use a `def` with annotated parameters as the target to get the node's types. A `*args` parameter receives no `MISSING`, but annotating it without `| Missing` is deprecated since 1.0.0, and pyright marks such a call as deprecated.
+                - "ignore": Do not wait; proceed immediately. The target still receives
+                  one argument per slot: every empty slot (a hole, or a fixed slot no
+                  upstream reaches) receives the default of its target parameter, or
+                  `MISSING` if the parameter has no default (or the node has no target,
+                  as when `run` is overridden). An upstream that has not produced any
+                  data yet is treated the same way (left out if it is in the variadic
+                  part), and the other upstreams are time-aligned among themselves; if
+                  none of them has produced data yet, the node waits for the first. With
+                  every slot empty, the target receives only these defaults and
+                  `MISSING` at the current time; a node without slots is called with no
+                  arguments. Every target parameter without a default must be annotated
+                  `X | Missing`, both for pyright (the `__init__` overloads for "ignore"
+                  require it) and for the runtime check, which raises TypeError when
+                  `MISSING` reaches a slot not typed `X | Missing`. A parameter with a
+                  default is a slot as well, and receives its default when empty; the
+                  default is checked against the slot type like any other value. If
+                  pyright reports
+                  `No overloads for "__init__" match the provided arguments` together
+                  with
+                  `Argument of type "Literal['ignore']" cannot be assigned to parameter "wait_on_no_upstream"`,
+                  a target parameter without a default is missing `| Missing`: pyright
+                  reports the last overload it tried, so the message never names
+                  `Missing`. pyright cannot infer the slots of a lambda, because lambda
+                  parameters have no annotations: it matches the first overload that
+                  fits, so the node's types stay unsolved and a parameter with a default
+                  may still be inferred as `X | Missing` or absorbed into `*args`. Use a
+                  `def` with annotated parameters as the target to get the node's types.
+                  A `*args` parameter receives no `MISSING`, but annotating it without
+                  `| Missing` is deprecated since 1.0.0, and pyright marks such a call
+                  as deprecated.
                 - "error": Raise a ValueError immediately if required upstream nodes or data are missing.
                 Holes and fixed slots no upstream reaches count as missing upstreams; only "ignore" ever passes `MISSING`.
                 Notes:
@@ -413,23 +442,23 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         and slots of unknown type, the assignment is by count only.
 
         Types are compared recursively with subtype rules, so nested parameters must
-        match (``list[int]`` does not feed ``list[str]``) and subclasses are accepted
-        (``bool`` feeds ``int``, ``list[bool]`` feeds ``list[int]``). A downstream may
-        accept anything with ``Any``, ``object``, an unbound ``TypeVar`` or a bare
-        generic such as ``list``, also at a single position as in ``dict[str, Any]``.
-        An upstream that declares ``Any`` is accepted only where the downstream
+        match (`list[int]` does not feed `list[str]`) and subclasses are accepted
+        (`bool` feeds `int`, `list[bool]` feeds `list[int]`). A downstream may
+        accept anything with `Any`, `object`, an unbound `TypeVar` or a bare
+        generic such as `list`, also at a single position as in `dict[str, Any]`.
+        An upstream that declares `Any` is accepted only where the downstream
         accepts anything. Every member of an upstream union must be accepted, so
-        ``int | None`` does not feed ``int``.
+        `int | None` does not feed `int`.
 
-        Accepting ``bool`` where ``int`` is expected means the target may receive
-        ``True``/``False``, which behave differently from ``1``/``0`` in places:
+        Accepting `bool` where `int` is expected means the target may receive
+        `True`/`False`, which behave differently from `1`/`0` in places:
 
-        - ``f"{True}"``, ``str(True)`` and ``json.dumps(True)`` give ``True``/``true``,
-          not ``1``
-        - ``~True`` is ``-2`` and deprecated since Python 3.12
-        - ``type(x) is int`` is false for a bool, and ``functools.singledispatch``
-          picks a ``bool`` registration over an ``int`` one
-        - subtracting NumPy bool arrays raises ``TypeError``
+        - `f"{True}"`, `str(True)` and `json.dumps(True)` give `True`/`true`,
+          not `1`
+        - `~True` is `-2` and deprecated since Python 3.12
+        - `type(x) is int` is false for a bool, and `functools.singledispatch`
+          picks a `bool` registration over an `int` one
+        - subtracting NumPy bool arrays raises `TypeError`
 
         Raises:
             ValueError: If upstream node is already subscribed, if `position` points

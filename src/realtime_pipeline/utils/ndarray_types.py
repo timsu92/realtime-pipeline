@@ -2,11 +2,11 @@
 
 numpy is not a dependency of this library, so arrays and their types are
 recognised by duck typing: an ndarray class is one whose MRO contains a class
-named ``ndarray`` from the ``numpy`` module.
+named `ndarray` from the `numpy` module.
 
-An ndarray type is ``ndarray[shape, dtype[scalar]]`` (or a subclass written the
-same way). ``numpy.typing.NDArray[scalar]`` is spelled differently across numpy
-versions: older ones define it as a plain alias of ``ndarray[...]``, newer ones
+An ndarray type is `ndarray[shape, dtype[scalar]]` (or a subclass written the
+same way). `numpy.typing.NDArray[scalar]` is spelled differently across numpy
+versions: older ones define it as a plain alias of `ndarray[...]`, newer ones
 as a PEP 695 type alias, which is expanded here. Only the dtype's scalar type is
 of interest; the shape is ignored.
 """
@@ -15,11 +15,11 @@ from typing import Any, TypeVar, cast, get_args, get_origin
 
 
 def ndarray_parts(tp: object) -> tuple[type, object | None] | None:
-    """The array class and the dtype's scalar type of the ndarray type ``tp``.
+    """The array class and the dtype's scalar type of the ndarray type `tp`.
 
-    The scalar type is ``None`` when ``tp`` does not declare it (a bare
-    ``ndarray``, a bare dtype, or a type variable left unsubstituted). ``Any``
-    is returned as is. The result is ``None`` if ``tp`` is not an ndarray type.
+    The scalar type is `None` when `tp` does not declare it (a bare
+    `ndarray`, a bare dtype, or a type variable left unsubstituted). `Any`
+    is returned as is. The result is `None` if `tp` is not an ndarray type.
     """
     tp = _expand_type_alias(tp)
     origin = get_origin(tp)

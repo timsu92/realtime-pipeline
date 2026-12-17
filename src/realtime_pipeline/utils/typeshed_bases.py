@@ -1,9 +1,9 @@
 """Generic bases of standard-library classes, as typeshed declares them.
 
-Builtins and ``collections`` classes are implemented in C or without
-``typing.Generic``, so at runtime ``list`` does not say that it is a
-``MutableSequence[_T]``. Pyright reads that from typeshed, and so does this
-module, through ``typeshed_client`` and its bundled copy of typeshed's stdlib
+Builtins and `collections` classes are implemented in C or without
+`typing.Generic`, so at runtime `list` does not say that it is a
+`MutableSequence[_T]`. Pyright reads that from typeshed, and so does this
+module, through `typeshed_client` and its bundled copy of typeshed's stdlib
 stubs. Results are cached per class, so each stub is parsed at most once and
 only when types are compared, never per datum.
 """
@@ -17,8 +17,8 @@ from typing import TypeVar, cast
 import typeshed_client
 
 GenericBases = tuple[tuple[object, ...], tuple[object, ...]]
-"""``(type parameters, parameterised bases)`` of a class, like
-``(cls.__parameters__, cls.__orig_bases__)`` of a user-defined generic class."""
+"""`(type parameters, parameterised bases)` of a class, like
+`(cls.__parameters__, cls.__orig_bases__)` of a user-defined generic class."""
 
 _GENERIC_MARKERS = frozenset({("typing", "Generic"), ("typing", "Protocol")})
 
@@ -36,7 +36,7 @@ def _resolver() -> typeshed_client.Resolver:
 
 
 def _lookup(module: str, name: str) -> tuple[str, typeshed_client.NameInfo] | None:
-    """Where the stub of ``module`` gets ``name`` from, following imports."""
+    """Where the stub of `module` gets `name` from, following imports."""
     try:
         found = _resolver().get_fully_qualified_name(f"{module}.{name}")
     except (typeshed_client.InvalidStub, SyntaxError):
@@ -50,10 +50,10 @@ def _lookup(module: str, name: str) -> tuple[str, typeshed_client.NameInfo] | No
 
 @functools.cache
 def typeshed_generic_bases(cls: type) -> GenericBases | None:
-    """The type parameters and parameterised bases typeshed gives ``cls``.
+    """The type parameters and parameterised bases typeshed gives `cls`.
 
-    The type variables are fresh ``TypeVar`` objects standing for those of the
-    stub. ``None`` if typeshed does not know ``cls``.
+    The type variables are fresh `TypeVar` objects standing for those of the
+    stub. `None` if typeshed does not know `cls`.
     """
     found = _lookup(cls.__module__, cls.__qualname__)
     if found is None:
@@ -85,7 +85,7 @@ class _StubClass:
                 bases.append(self._evaluate(node))
             except _Unresolvable:
                 continue
-        # Without ``Generic[...]`` the parameters are the type variables of the
+        # Without `Generic[...]` the parameters are the type variables of the
         # bases in order of first appearance, as for runtime classes.
         params = declared if declared is not None else tuple(self._type_vars.values())
         return params, tuple(bases)
@@ -134,7 +134,7 @@ class _StubClass:
 
 
 def _is_type_var_definition(node: object) -> bool:
-    """Whether ``node`` is ``_T = TypeVar(...)``."""
+    """Whether `node` is `_T = TypeVar(...)`."""
     if not isinstance(node, ast.Assign) or not isinstance(node.value, ast.Call):
         return False
     func = node.value.func
@@ -142,7 +142,7 @@ def _is_type_var_definition(node: object) -> bool:
 
 
 def _is_covariant(node: object) -> bool:
-    """Whether ``node`` is ``_T = TypeVar(..., covariant=True)``."""
+    """Whether `node` is `_T = TypeVar(..., covariant=True)`."""
     if not _is_type_var_definition(node):
         return False
     call = cast("ast.Call", cast("ast.Assign", node).value)

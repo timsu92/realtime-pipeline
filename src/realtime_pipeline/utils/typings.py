@@ -28,10 +28,10 @@ from .unpacked_tuples import TupleShape, tuple_shape
 
 
 def _is_union_origin(origin: object) -> bool:
-    """Whether ``origin`` (from ``get_origin``) denotes a union type.
+    """Whether `origin` (from `get_origin`) denotes a union type.
 
-    ``Optional[X]`` / ``Union[X, Y]`` report ``typing.Union`` while ``X | Y``
-    reports ``types.UnionType`` on Python 3.11-3.13 (they are unified in 3.14).
+    `Optional[X]` / `Union[X, Y]` report `typing.Union` while `X | Y`
+    reports `types.UnionType` on Python 3.11-3.13 (they are unified in 3.14).
     """
     return origin is Union or origin is UnionType
 
@@ -41,41 +41,41 @@ def _is_class(obj: object) -> TypeGuard[type]:
 
 
 def is_type_compatible(actual_type: object, expected_type: object) -> bool:
-    """Whether data declared as ``actual_type`` may flow where ``expected_type`` is expected.
+    """Whether data declared as `actual_type` may flow where `expected_type` is expected.
 
     Subtype rules are applied recursively at every nesting level, every type
-    parameter being treated as covariant except a ``Callable``'s parameters:
+    parameter being treated as covariant except a `Callable`'s parameters:
 
-    - Downstream wildcards accept anything: ``Any``, ``object`` and an unbound
-      ``TypeVar``. A bare class such as ``list`` accepts every parameterisation
-      of itself and its subclasses, and ``dict[str, Any]`` checks only the keys.
-    - An upstream that explicitly declares ``Any`` is accepted only by a
+    - Downstream wildcards accept anything: `Any`, `object` and an unbound
+      `TypeVar`. A bare class such as `list` accepts every parameterisation
+      of itself and its subclasses, and `dict[str, Any]` checks only the keys.
+    - An upstream that explicitly declares `Any` is accepted only by a
       downstream that accepts anything at that position.
-    - An upstream ``TypeVar`` says nothing about the data, so it is not checked.
+    - An upstream `TypeVar` says nothing about the data, so it is not checked.
     - Unions: every member of an upstream union must be accepted by the
       downstream, and a downstream union accepts what any of its members accepts.
-    - Numeric promotion as in PEP 484: ``int`` (``bool`` included) is accepted
-      as ``float`` and ``int`` or ``float`` as ``complex``, also nested, except
-      under an invariant type parameter (``list[int]`` → ``list[float]`` is
-      rejected, ``Sequence[int]`` → ``Sequence[float]`` accepted) and in an
+    - Numeric promotion as in PEP 484: `int` (`bool` included) is accepted
+      as `float` and `int` or `float` as `complex`, also nested, except
+      under an invariant type parameter (`list[int]` → `list[float]` is
+      rejected, `Sequence[int]` → `Sequence[float]` accepted) and in an
       ndarray dtype.
-    - Classes: subclasses are accepted (``bool`` → ``int``). Type parameters are
-      followed up the upstream's base chain through ``__orig_bases__``, and for
-      stdlib classes through typeshed (``list[int]`` → ``Sequence[int]``); when
+    - Classes: subclasses are accepted (`bool` → `int`). Type parameters are
+      followed up the upstream's base chain through `__orig_bases__`, and for
+      stdlib classes through typeshed (`list[int]` → `Sequence[int]`); when
       the chain does not reveal them, only the classes are compared.
     - Callables: parameters are contravariant and the return type covariant.
-      An upstream ``...`` parameter list is accepted only by a downstream
-      ``...``, which accepts any parameters. ``ParamSpec`` and ``Concatenate``
-      count as ``...``.
+      An upstream `...` parameter list is accepted only by a downstream
+      `...`, which accepts any parameters. `ParamSpec` and `Concatenate`
+      count as `...`.
     - Tuples, PEP 646 unpacked tuples included: every length the upstream may
       have must be accepted, so fixed items compare positionally and
-      ``tuple[int, int]`` → ``tuple[int, ...]`` but not the reverse. Against
-      ``Sequence`` a tuple is the union of its items. Tuple subclasses and
-      ``NamedTuple`` compare like the ``tuple[...]`` they are built on.
-    - ``Annotated[X, ...]`` is ``X``. A ``Literal`` upstream is accepted as the
-      types of its values (``Literal["a"]`` → ``str``), but only a ``Literal``
-      with the same values accepts it as a downstream. A ``NewType`` upstream is
-      accepted as its supertype, while a ``NewType`` downstream accepts only
+      `tuple[int, int]` → `tuple[int, ...]` but not the reverse. Against
+      `Sequence` a tuple is the union of its items. Tuple subclasses and
+      `NamedTuple` compare like the `tuple[...]` they are built on.
+    - `Annotated[X, ...]` is `X`. A `Literal` upstream is accepted as the
+      types of its values (`Literal["a"]` → `str`), but only a `Literal`
+      with the same values accepts it as a downstream. A `NewType` upstream is
+      accepted as its supertype, while a `NewType` downstream accepts only
       itself.
     - Protocols are compared structurally: the upstream needs every member,
       with compatible types where both sides declare them (attributes, and
@@ -86,11 +86,11 @@ def is_type_compatible(actual_type: object, expected_type: object) -> bool:
 
 
 def _compatible(sub: object, sup: object, upstream_is_sub: bool, promote: bool) -> bool:
-    """Whether ``sub`` is a subtype of ``sup``, with the upstream on the side given.
+    """Whether `sub` is a subtype of `sup`, with the upstream on the side given.
 
-    The direction flips inside a ``Callable``'s parameters, but the wildcard
-    rules belong to a side, not a direction: the downstream's ``Any`` and
-    ``TypeVar`` are wildcards and the upstream's ``Any`` is strict wherever
+    The direction flips inside a `Callable`'s parameters, but the wildcard
+    rules belong to a side, not a direction: the downstream's `Any` and
+    `TypeVar` are wildcards and the upstream's `Any` is strict wherever
     they are nested.
     """
     sub = _normalize(sub)
@@ -185,12 +185,12 @@ def _compatible(sub: object, sup: object, upstream_is_sub: bool, promote: bool) 
 def _protocol_compatible(
     sub: object, sup: object, upstream_is_sub: bool, promote: bool
 ) -> bool | None:
-    """Compare ``sub`` with the protocol ``sup`` structurally, as pyright does.
+    """Compare `sub` with the protocol `sup` structurally, as pyright does.
 
-    ``sub`` must have every member of ``sup``, and where both declare a
+    `sub` must have every member of `sup`, and where both declare a
     member's type (an attribute's annotation, a method's positional parameters
-    and return type) those types must be compatible. ``None`` if ``sup`` is not a
-    protocol, or ``sub`` subclasses it explicitly and is compared as a class.
+    and return type) those types must be compatible. `None` if `sup` is not a
+    protocol, or `sub` subclasses it explicitly and is compared as a class.
     A comparison that comes back to itself, as with a protocol whose method
     returns the protocol, is assumed to hold.
     """
@@ -226,7 +226,7 @@ _in_progress = threading.local()
 
 @contextmanager
 def _assuming(comparison: tuple[object, ...]) -> Generator[bool]:
-    """Records ``comparison`` as in progress; yields whether it already was."""
+    """Records `comparison` as in progress; yields whether it already was."""
     pending: set[tuple[object, ...]] = _in_progress.__dict__.setdefault(
         "pending", set()
     )
@@ -249,7 +249,7 @@ class _MemberTypes:
     """The declared types of the members of a class, a protocol or a callable type.
 
     The type parameters of a parameterised generic are replaced by its
-    arguments, and ``Self`` by ``self_type``.
+    arguments, and `Self` by `self_type`.
     """
 
     def __init__(self, tp: object, self_type: object) -> None:
@@ -268,7 +268,7 @@ class _MemberTypes:
         return any(name in _annotations(cls) for cls in self._cls.__mro__)
 
     def get(self, name: str) -> object | None:
-        """The member's type, a ``Callable`` for a method; ``None`` if unknown."""
+        """The member's type, a `Callable` for a method; `None` if unknown."""
         if name == "__call__" and _class_of(self._tp) is Callable:
             return self._tp  # A callable type is its own `__call__`.
         member = inspect.getattr_static(self._cls, name, None)
@@ -290,9 +290,9 @@ class _MemberTypes:
         return None
 
     def _method_type(self, func: FunctionType, bound: bool) -> object | None:
-        """``Callable[[params], return]`` of ``func``, without ``self`` if ``bound``.
+        """`Callable[[params], return]` of `func`, without `self` if `bound`.
 
-        ``None`` unless every parameter is positional and every type is declared.
+        `None` unless every parameter is positional and every type is declared.
         """
         hints = _type_hints(func)
         if hints is None or "return" not in hints:
@@ -333,10 +333,10 @@ _PROMOTIONS: dict[type, tuple[type, ...]] = {float: (int,), complex: (int, float
 
 
 def _promotes(sub: object, sup: object) -> bool:
-    """Whether PEP 484 numeric promotion lets ``sub`` stand for the class ``sup``.
+    """Whether PEP 484 numeric promotion lets `sub` stand for the class `sup`.
 
-    ``int`` (``bool`` included) is accepted as ``float``, and ``int`` or
-    ``float`` as ``complex``, like pyright does.
+    `int` (`bool` included) is accepted as `float`, and `int` or
+    `float` as `complex`, like pyright does.
     """
     if not _is_class(sub) or not isinstance(sup, type):
         return False
@@ -367,9 +367,9 @@ def _issubclass(cls: type, base: type) -> bool:
 
 
 def _type_var_bound(type_var: TypeVar) -> object | None:
-    """What a downstream ``TypeVar`` stands for: its constraints as a union, or its bound.
+    """What a downstream `TypeVar` stands for: its constraints as a union, or its bound.
 
-    ``None`` if it is unbound, a wildcard.
+    `None` if it is unbound, a wildcard.
     """
     if type_var.__constraints__:
         return Union[type_var.__constraints__]  # noqa: UP007
@@ -381,8 +381,8 @@ def _ndarray_compatible(
 ) -> bool | None:
     """Compare two numpy ndarray types by class and dtype, ignoring the shape.
 
-    ``None`` if either is not an ndarray type. An undeclared dtype counts as an
-    unbound ``TypeVar``: a wildcard downstream, unchecked upstream.
+    `None` if either is not an ndarray type. An undeclared dtype counts as an
+    unbound `TypeVar`: a wildcard downstream, unchecked upstream.
     """
     sup_parts = ndarray_parts(sup)
     if sup_parts is None:
@@ -422,11 +422,11 @@ def _class_args_compatible(
     upstream_is_sub: bool,
     promote: bool,
 ) -> bool:
-    """Compare the type arguments of two classes, as those of ``sup_cls``.
+    """Compare the type arguments of two classes, as those of `sup_cls`.
 
     Numeric promotion stays on only for the covariant parameters of
-    ``sup_cls``: ``Sequence[int]`` → ``Sequence[float]`` but not
-    ``list[int]`` → ``list[float]``, as a ``list[float]`` may be given floats.
+    `sup_cls`: `Sequence[int]` → `Sequence[float]` but not
+    `list[int]` → `list[float]`, as a `list[float]` may be given floats.
     """
     if len(sub_args) != len(sup_args):
         return False
@@ -440,7 +440,7 @@ def _class_args_compatible(
 
 
 def _covariant_params(cls: type) -> tuple[bool, ...]:
-    """Which type parameters of ``cls`` are declared covariant."""
+    """Which type parameters of `cls` are declared covariant."""
     params, _ = _generic_bases(cls)
     return tuple(isinstance(p, TypeVar) and p.__covariant__ for p in params)
 
@@ -451,15 +451,15 @@ def _callable_args_compatible(
     upstream_is_sub: bool,
     promote: bool,
 ) -> bool:
-    """Compare the ``(params, return)`` arguments of two ``Callable`` types.
+    """Compare the `(params, return)` arguments of two `Callable` types.
 
     The return type is covariant and the parameters contravariant: whoever
-    calls the ``sup`` callable passes its parameter types, so each of them must
-    be accepted by the ``sub`` callable's parameter at the same position.
+    calls the `sup` callable passes its parameter types, so each of them must
+    be accepted by the `sub` callable's parameter at the same position.
 
-    A ``...`` parameter list is a wildcard on the downstream side, which then
+    A `...` parameter list is a wildcard on the downstream side, which then
     accepts any parameters, and strict on the upstream side, accepted only by
-    another ``...``. ``ParamSpec`` and ``Concatenate`` are treated as ``...``.
+    another `...`. `ParamSpec` and `Concatenate` are treated as `...`.
     """
     (sub_params, sub_return), (sup_params, sup_return) = sub_args, sup_args
     if not _compatible(sub_return, sup_return, upstream_is_sub, promote):
@@ -494,16 +494,16 @@ def _is_gradual_params(params: object) -> bool:
 def _tuple_compatible(
     sub: object, sup: object, upstream_is_sub: bool, promote: bool
 ) -> bool:
-    """Compare a parameterised tuple ``sub`` with ``sup``.
+    """Compare a parameterised tuple `sub` with `sup`.
 
-    Against another tuple, every length ``sub`` may have must be accepted by
-    ``sup``. A fixed-length ``sub`` needs at least as many items as ``sup`` has
-    fixed items; the leading fixed items of ``sup`` are matched from the start,
+    Against another tuple, every length `sub` may have must be accepted by
+    `sup`. A fixed-length `sub` needs at least as many items as `sup` has
+    fixed items; the leading fixed items of `sup` are matched from the start,
     its trailing ones from the end, and the rest must fit its unbounded part
     (or be nothing if it has none). This is stricter than pyright, which lets
-    ``tuple[int, *tuple[str, ...]]`` into ``tuple[*tuple[int | str, ...], str]``
-    although ``(1,)`` does not end in a ``str``. Against any other class, such
-    as ``Sequence``, the tuple counts as the union of its item types.
+    `tuple[int, *tuple[str, ...]]` into `tuple[*tuple[int | str, ...], str]`
+    although `(1,)` does not end in a `str`. Against any other class, such
+    as `Sequence`, the tuple counts as the union of its item types.
     """
     sub_shape = tuple_shape(get_args(sub), unknown=_UNCHECKED)
     if get_origin(sup) is not tuple:
@@ -531,8 +531,8 @@ def _tuple_compatible(
     if sup_shape.unbounded is None:
         return False
     # Each extra repetition of the unbounded part only adds an item that falls
-    # into the unbounded part of ``sup``, so the lengths up to the point where
-    # one repetition is left between the fixed items of ``sup`` cover them all.
+    # into the unbounded part of `sup`, so the lengths up to the point where
+    # one repetition is left between the fixed items of `sup` cover them all.
     return all(
         _fixed_items_compatible(
             sub_shape.prefix + sub_shape.unbounded * repeat + sub_shape.suffix,
@@ -547,7 +547,7 @@ def _tuple_compatible(
 def _fixed_items_compatible(
     items: tuple[object, ...], sup: TupleShape, upstream_is_sub: bool, promote: bool
 ) -> bool:
-    """Whether a tuple of exactly ``items`` fits the tuple shape ``sup``."""
+    """Whether a tuple of exactly `items` fits the tuple shape `sup`."""
     if sup.unbounded is None:
         return _args_compatible(items, sup.prefix, upstream_is_sub, promote)
     if len(items) < sup.fixed_count:
@@ -564,12 +564,12 @@ def _fixed_items_compatible(
 
 
 def _tuple_subclass_as_tuple(sub: object, sup: object) -> object | None:
-    """The ``tuple[...]`` that a tuple subclass ``sub`` is, when comparing it with ``sup``.
+    """The `tuple[...]` that a tuple subclass `sub` is, when comparing it with `sup`.
 
-    Only when ``sup`` is ``tuple`` or one of its bases, such as ``Sequence``;
-    another tuple subclass is compared as a class. A ``NamedTuple`` has its
-    field types, any other subclass the arguments of its ``tuple`` base.
-    ``None`` if ``sub`` is not a tuple subclass or its items are unknown.
+    Only when `sup` is `tuple` or one of its bases, such as `Sequence`;
+    another tuple subclass is compared as a class. A `NamedTuple` has its
+    field types, any other subclass the arguments of its `tuple` base.
+    `None` if `sub` is not a tuple subclass or its items are unknown.
     """
     sub_origin = get_origin(sub)
     sub_cls = sub if sub_origin is None else sub_origin
@@ -586,7 +586,7 @@ def _tuple_subclass_as_tuple(sub: object, sup: object) -> object | None:
             return None
     except TypeError:
         return None
-    # Undo the narrowing to ``type[tuple[Unknown, ...]]`` by ``issubclass``.
+    # Undo the narrowing to `type[tuple[Unknown, ...]]` by `issubclass`.
     sub_cls = cast("type", sub_cls)
     sub_args = get_args(sub)
     fields: object = getattr(sub_cls, "_fields", None)
@@ -616,10 +616,10 @@ def _tuple_subclass_as_tuple(sub: object, sup: object) -> object | None:
 def _args_as_base(
     cls: type, args: tuple[object, ...], base: type
 ) -> tuple[object, ...] | None:
-    """The type arguments ``cls[*args]`` gives to its base class ``base``.
+    """The type arguments `cls[*args]` gives to its base class `base`.
 
-    ``None`` if they are unknown: ``cls`` is unparameterised, or the base chain
-    does not lead to a parameterised ``base``.
+    `None` if they are unknown: `cls` is unparameterised, or the base chain
+    does not lead to a parameterised `base`.
     """
     if cls is base:
         return args or None
@@ -639,10 +639,10 @@ def _args_as_base(
 
 
 def _generic_bases(cls: type) -> GenericBases:
-    """The type parameters and parameterised bases of ``cls``.
+    """The type parameters and parameterised bases of `cls`.
 
-    User classes declare them in ``__orig_bases__``. Stdlib classes have none,
-    so typeshed is asked. Otherwise the plain ``__bases__`` are followed.
+    User classes declare them in `__orig_bases__`. Stdlib classes have none,
+    so typeshed is asked. Otherwise the plain `__bases__` are followed.
     """
     orig_bases: tuple[object, ...] | None = vars(cls).get("__orig_bases__")
     if orig_bases is not None:
@@ -655,7 +655,7 @@ def _generic_bases(cls: type) -> GenericBases:
 
 
 def _substitute(tp: object, mapping: Mapping[object, object]) -> object:
-    """Replace the type variables in ``tp`` by their values in ``mapping``."""
+    """Replace the type variables in `tp` by their values in `mapping`."""
     if not mapping:
         return tp
     if isinstance(tp, TypeVar):

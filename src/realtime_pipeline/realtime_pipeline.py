@@ -32,6 +32,8 @@ from realtime_pipeline.utils.typings import (
     node_upstream_from_instance,
 )
 
+__all__ = ["Node"]
+
 logger = logging.getLogger(__name__)
 
 Timestamp: TypeAlias = float
@@ -102,9 +104,12 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         self._subscribe_lock = threading.Lock()
         self._upstreams: list[Node] = []
         self._has_upstreams_event = threading.Event()
-        self.acceptable_time_bias = acceptable_time_bias
+        self.acceptable_time_bias: float = acceptable_time_bias
         self.check_upstream_types = check_upstream_types
         self.check_downstream_type = check_downstream_type
+        self.wait_on_no_upstream: Literal[
+            True, "warn_once", "warn_always", "ignore", "error"
+        ]
         # TODO: deprecate this in future releases
         if wait_on_no_upstream is None:
             logger.warning(
@@ -119,7 +124,7 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         self.__warn_no_upstream_shown = False
 
         # job
-        self.target = target
+        self.target: Callable[[*UpstreamT], DownstreamT] | None = target
 
         # context manager
         self._progress_manager_ref = (
@@ -127,11 +132,11 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         )
 
     @cached_property
-    def _expected_upstream(self):
+    def _expected_upstream(self) -> tuple[Any, ...] | None:
         return node_upstream_from_instance(self)
 
     @cached_property
-    def _expected_downstream(self):
+    def _expected_downstream(self) -> Any:
         return node_downstream_from_instance(self)
 
     @property
@@ -145,11 +150,11 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         self._progress_manager_ref = weakref.ref(value) if value else None
 
     @deprecated(deprecated_in="0.3.0", details="Use `subscribe_to` instead.")
-    def subscribe(self, subscriber: "Node"):
+    def subscribe(self, subscriber: "Node[*tuple[Any, ...], Any]") -> None:
         """Downstream node subscribe to this node and receive data from this node."""
         return subscriber.subscribe_to(self)
 
-    def subscribe_to(self, upstream_node: "Node"):
+    def subscribe_to(self, upstream_node: "Node[*tuple[Any, ...], Any]") -> None:
         """Subscribes this node to a upstream_node
 
         If check_upstream_types is enabled, validates that the upstream node's output type
@@ -184,11 +189,11 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
             self._has_upstreams_event.set()
 
     @deprecated(deprecated_in="0.3.0", details="Use `unsubscribe_from` instead.")
-    def unsubscribe(self, subscriber: "Node"):
+    def unsubscribe(self, subscriber: "Node[*tuple[Any, ...], Any]") -> None:
         """Downstream node unsubscribe from this node."""
         return subscriber.unsubscribe_from(self)
 
-    def unsubscribe_from(self, upstream_node: "Node"):
+    def unsubscribe_from(self, upstream_node: "Node[*tuple[Any, ...], Any]") -> None:
         """Unsubscribes this node from a upstream_node"""
         with self._subscribe_lock, upstream_node._subscribe_lock:
             if upstream_node not in self._upstreams:
@@ -300,7 +305,7 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
             )
             return datas, min_of_latests
 
-    def _check_data_matches_expected_upstream(self, data: tuple[*UpstreamT]):
+    def _check_data_matches_expected_upstream(self, data: tuple[*UpstreamT]) -> None:
         """
         Runtime check that the received data from all upstreams matches the expected upstream types.
         """
@@ -317,7 +322,7 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
                         f"Type check failed: {e}"
                     ) from e
 
-    def _cleanup_old_data(self):
+    def _cleanup_old_data(self) -> None:
         """Should be called by `run` function only. Not thread-safe"""
         if not self._last_downstream_gots:
             return  # No downstream subscribers, no need to clean up
@@ -341,7 +346,7 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
                 used = heapq.heappop(heap) == timestamp or used
         return used
 
-    def _before_target(self):
+    def _before_target(self) -> tuple[tuple[*UpstreamT], Timestamp]:
         datas, min_of_latests = self._get_from_upstream()
         if self.check_upstream_types:
             self._check_data_matches_expected_upstream(datas)
@@ -349,7 +354,7 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         self._process_start = time.perf_counter()
         return datas, min_of_latests
 
-    def _after_target(self, result: DownstreamT, timestamp: Timestamp):
+    def _after_target(self, result: DownstreamT, timestamp: Timestamp) -> None:
         process_duration = (
             None
             if self._process_start is None
@@ -396,7 +401,7 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
 
             self._after_target(result, timestamp)
 
-    def _wait_for_any_upstream_data(self):
+    def _wait_for_any_upstream_data(self) -> None:
         """Wait for new data to be available from any upstream node"""
         if not len(self._upstreams):
             raise ValueError("No upstream nodes available")

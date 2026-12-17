@@ -505,9 +505,7 @@ class TestTuples(CompatTestCase):
         self.assertRejected(
             tuple[int, *tuple[int, ...]], tuple[*tuple[int, ...], int, int]
         )
-        self.assertRejected(
-            tuple[str, *tuple[int, ...]], tuple[*tuple[str, ...], int]
-        )
+        self.assertRejected(tuple[str, *tuple[int, ...]], tuple[*tuple[str, ...], int])
         self.assertAccepted(tuple[int, *tuple[int, ...]], tuple[*tuple[int, ...], int])
         self.assertAccepted(
             tuple[int, *tuple[str, ...], str], tuple[*tuple[int | str, ...], str]
@@ -552,7 +550,6 @@ class TestTuples(CompatTestCase):
         self.assertAccepted(tuple[int, str], tuple)
         self.assertAccepted(tuple[int, *tuple[str, ...]], tuple)
         self.assertAccepted(tuple[()], tuple)
-
 
 
 class TestTupleSubclasses(CompatTestCase):

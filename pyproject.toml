@@ -76,3 +76,7 @@ typeCheckingMode = "strict"
 executionEnvironments = [
     { root = "tests/typing_fixtures", reportUnnecessaryTypeIgnoreComment = "error", reportDeprecated = "error" },
 ]
+
+[tool.ruff.lint.per-file-ignores]
+# The generated stub mirrors the runtime module, whose type variables are public.
+"src/realtime_pipeline/realtime_pipeline.pyi" = ["PYI001"]

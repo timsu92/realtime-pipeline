@@ -201,3 +201,6 @@ pyvenv.cfg
 pip-selfcheck.json
 
 # End of https://www.toptal.com/developers/gitignore/api/git,python,venv
+
+# Repository scripts (the rule above is for a virtualenv's Scripts directory)
+!/scripts/

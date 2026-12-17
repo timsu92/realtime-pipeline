@@ -565,7 +565,7 @@ class TestSubscribeToWithTypeChecking(unittest.TestCase):
         """Test subscribe_to with type checking disabled allows type mismatches"""
         # Create processor with type checking disabled
         processor_no_check = TestSubscribeToWithTypeChecking.ProcessorInt(
-            wait_on_no_upstream="error", check_upstream_types=False
+            wait_on_no_upstream="error", check_upstream_types="off"
         )
         # Should succeed even though types don't match
         processor_no_check.subscribe_to(self.source_float)
@@ -608,18 +608,18 @@ class TestDownstreamTypeDetection(unittest.TestCase):
     def setUp(self) -> None:
         super().setUp()
         self.typed_nodes_check: list[Node] = [
-            TestDownstreamTypeDetection.DirectTyped(check_downstream_type=True),
-            TestDownstreamTypeDetection.InheritedTyped(check_downstream_type=True),
+            TestDownstreamTypeDetection.DirectTyped(check_downstream_type="first"),
+            TestDownstreamTypeDetection.InheritedTyped(check_downstream_type="first"),
         ]
         self.typed_nodes_no_check: list[Node] = [
-            TestDownstreamTypeDetection.DirectTyped(check_downstream_type=False),
-            TestDownstreamTypeDetection.InheritedTyped(check_downstream_type=False),
+            TestDownstreamTypeDetection.DirectTyped(check_downstream_type="off"),
+            TestDownstreamTypeDetection.InheritedTyped(check_downstream_type="off"),
         ]
         self.generic_nodes: list[Node] = [
-            TestDownstreamTypeDetection.DirectGeneric(check_downstream_type=True),
-            TestDownstreamTypeDetection.DirectGeneric(check_downstream_type=False),
-            TestDownstreamTypeDetection.InheritedGeneric(check_downstream_type=True),
-            TestDownstreamTypeDetection.InheritedGeneric(check_downstream_type=False),
+            TestDownstreamTypeDetection.DirectGeneric(check_downstream_type="first"),
+            TestDownstreamTypeDetection.DirectGeneric(check_downstream_type="off"),
+            TestDownstreamTypeDetection.InheritedGeneric(check_downstream_type="first"),
+            TestDownstreamTypeDetection.InheritedGeneric(check_downstream_type="off"),
         ]
 
     def test_downstream_type_detection(self):
@@ -631,8 +631,8 @@ class TestDownstreamTypeDetection(unittest.TestCase):
                     # Should put data in without error
                     node._after_target("test_string", 0.0)
                 else:
-                    # Should raise ValueError due to type mismatch
-                    with self.assertRaises(ValueError):
+                    # Should raise TypeError due to type mismatch
+                    with self.assertRaises(TypeError):
                         node._after_target(12345, 0.0)
         for node, match_type in itertools.product(
             self.typed_nodes_no_check, [True, False]
@@ -652,7 +652,7 @@ class TestDownstreamTypeDetection(unittest.TestCase):
         class NodeWithOptionalDownstream(Node[int, str | None]):
             pass
 
-        node = NodeWithOptionalDownstream(check_downstream_type=True)
+        node = NodeWithOptionalDownstream(check_downstream_type="first")
 
         # Should accept str value (str is part of Optional[str])
         node._after_target("test_string", 0.0)
@@ -663,7 +663,7 @@ class TestDownstreamTypeDetection(unittest.TestCase):
         self.assertIn(1.0, node._data)
 
         # Should reject int value (int is not part of Optional[str])
-        with self.assertRaises(ValueError):
+        with self.assertRaises(TypeError):
             node._after_target(123, 2.0)
 
 

@@ -1,6 +1,18 @@
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from types import NoneType, UnionType
-from typing import Any, TypeGuard, TypeVar, Union, cast, get_args, get_origin
+from typing import (
+    Any,
+    Concatenate,
+    ParamSpec,
+    TypeGuard,
+    TypeVar,
+    Union,
+    cast,
+    get_args,
+    get_origin,
+)
+
+from .typeshed_bases import GenericBases, typeshed_generic_bases
 
 
 def _is_union_origin(origin: object) -> bool:
@@ -20,7 +32,7 @@ def is_type_compatible(actual_type: object, expected_type: object) -> bool:
     """Whether data declared as ``actual_type`` may flow where ``expected_type`` is expected.
 
     Subtype rules are applied recursively at every nesting level, every type
-    parameter being treated as covariant:
+    parameter being treated as covariant except a ``Callable``'s parameters:
 
     - Downstream wildcards accept anything: ``Any``, ``object`` and an unbound
       ``TypeVar``. A bare class such as ``list`` accepts every parameterisation
@@ -31,8 +43,13 @@ def is_type_compatible(actual_type: object, expected_type: object) -> bool:
     - Unions: every member of an upstream union must be accepted by the
       downstream, and a downstream union accepts what any of its members accepts.
     - Classes: subclasses are accepted (``bool`` → ``int``). Type parameters are
-      followed up the upstream's base chain through ``__orig_bases__``; when the
-      chain does not reveal them, only the classes are compared.
+      followed up the upstream's base chain through ``__orig_bases__``, and for
+      stdlib classes through typeshed (``list[int]`` → ``Sequence[int]``); when
+      the chain does not reveal them, only the classes are compared.
+    - Callables: parameters are contravariant and the return type covariant.
+      An upstream ``...`` parameter list is accepted only by a downstream
+      ``...``, which accepts any parameters. ``ParamSpec`` and ``Concatenate``
+      count as ``...``.
     """
     actual_type = _normalize(actual_type)
     expected_type = _normalize(expected_type)
@@ -71,6 +88,8 @@ def is_type_compatible(actual_type: object, expected_type: object) -> bool:
     actual_args = _args_as_base(actual_cls, get_args(actual_type), expected_cls)
     if actual_args is None:
         return True
+    if expected_origin is Callable:
+        return _callable_args_compatible(actual_args, expected_args)
     return _args_compatible(actual_args, expected_args)
 
 
@@ -92,22 +111,67 @@ def _args_compatible(
     if len(actual_args) != len(expected_args):
         return False
     return all(
-        _arg_compatible(actual, expected)
+        is_type_compatible(actual, expected)
         for actual, expected in zip(actual_args, expected_args, strict=True)
     )
 
 
-def _arg_compatible(actual: object, expected: object) -> bool:
-    actual_params = _as_param_list(actual)
-    expected_params = _as_param_list(expected)
-    if actual_params is not None and expected_params is not None:
-        # The parameter lists of ``Callable[[...], R]``
-        return _args_compatible(actual_params, expected_params)
-    return is_type_compatible(actual, expected)
+def _callable_args_compatible(
+    actual_args: tuple[object, ...], expected_args: tuple[object, ...]
+) -> bool:
+    """Compare the ``(params, return)`` arguments of two ``Callable`` types.
+
+    The return type is covariant and the parameters contravariant: the
+    downstream will call the function with its own parameter types, so each of
+    them must be accepted by the upstream's parameter at the same position.
+
+    A ``...`` parameter list (and an ``Any`` parameter) is a wildcard, so a downstream ``...`` accepts any
+    parameters while an upstream ``...`` is accepted only by another ``...``.
+    ``ParamSpec`` and ``Concatenate`` are treated as ``...``.
+    """
+    (actual_params, actual_return), (expected_params, expected_return) = (
+        actual_args,
+        expected_args,
+    )
+    if not is_type_compatible(actual_return, expected_return):
+        return False
+    if _is_gradual_params(expected_params):
+        return True
+    if _is_gradual_params(actual_params):
+        return False
+    if not isinstance(actual_params, list) or not isinstance(expected_params, list):
+        return False
+    actual_list = cast("list[object]", actual_params)
+    expected_list = cast("list[object]", expected_params)
+    if len(actual_list) != len(expected_list):
+        return False
+    return all(
+        _param_compatible(actual, expected)
+        for actual, expected in zip(actual_list, expected_list, strict=True)
+    )
 
 
-def _as_param_list(arg: object) -> tuple[object, ...] | None:
-    return tuple(cast("list[object]", arg)) if isinstance(arg, list) else None
+def _param_compatible(actual: object, expected: object) -> bool:
+    """Whether an upstream callable's parameter ``actual`` fits ``expected``.
+
+    The subtype check is reversed, but ``Any`` keeps its side's meaning: a
+    downstream ``Any`` is a wildcard and an upstream ``Any`` is strict, as with
+    ``...``. ``Any`` nested deeper inside a parameter is not given this
+    treatment.
+    """
+    if expected is Any:
+        return True
+    if actual is Any:
+        return False
+    return is_type_compatible(expected, actual)
+
+
+def _is_gradual_params(params: object) -> bool:
+    return (
+        params is Ellipsis
+        or isinstance(params, ParamSpec)
+        or get_origin(params) is Concatenate
+    )
 
 
 def _args_as_base(
@@ -120,9 +184,8 @@ def _args_as_base(
     """
     if cls is base:
         return args or None
-    params: tuple[object, ...] = getattr(cls, "__parameters__", ())
+    params, orig_bases = _generic_bases(cls)
     mapping = dict(zip(params, args, strict=False)) if len(params) == len(args) else {}
-    orig_bases: tuple[object, ...] = getattr(cls, "__orig_bases__", ())
     for orig_base in orig_bases:
         base_cls = get_origin(orig_base)
         if not _is_class(base_cls):
@@ -137,6 +200,22 @@ def _args_as_base(
         if found is not None:
             return found
     return None
+
+
+def _generic_bases(cls: type) -> GenericBases:
+    """The type parameters and parameterised bases of ``cls``.
+
+    User classes declare them in ``__orig_bases__``. Stdlib classes have none,
+    so typeshed is asked. Otherwise the plain ``__bases__`` are followed.
+    """
+    orig_bases: tuple[object, ...] | None = vars(cls).get("__orig_bases__")
+    if orig_bases is not None:
+        params: tuple[object, ...] = getattr(cls, "__parameters__", ())
+        return params, orig_bases
+    from_typeshed = typeshed_generic_bases(cls)
+    if from_typeshed is not None:
+        return from_typeshed
+    return (), cls.__bases__
 
 
 def _substitute(tp: object, mapping: Mapping[object, object]) -> object:

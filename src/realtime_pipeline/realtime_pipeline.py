@@ -29,6 +29,7 @@ if TYPE_CHECKING:
 
 from typeguard import CollectionCheckStrategy, TypeCheckError, check_type
 
+from realtime_pipeline.utils.runtime_checkers import register_checkers
 from realtime_pipeline.utils.slots import (
     UNKNOWN,
     SlotLayout,
@@ -459,6 +460,7 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         """
         Runtime check that the received data from all upstreams matches the expected upstream types.
         """
+        register_checkers()
         expected_types = self._upstream_slots.types_for(len(data))
         for i, (datum, expected_type) in enumerate(zip(data, expected_types)):
             if expected_type is UNKNOWN:
@@ -518,6 +520,7 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         if (level := self.check_downstream_type) != "off":
             expected_downstream = self._expected_downstream
             if expected_downstream is not None:
+                register_checkers()
                 try:
                     check_type(
                         result,

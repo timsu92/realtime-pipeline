@@ -1,11 +1,14 @@
 """Subscribe-time type compatibility, observed through ``Node.subscribe_to``."""
 
 import unittest
-from typing import Any, Generic, Optional, TypeVar, Union
+from collections import Counter, OrderedDict, deque
+from collections.abc import Callable, Iterable, Mapping, MutableSequence, Sequence
+from typing import Any, Concatenate, Generic, Optional, ParamSpec, TypeVar, Union
 
 from realtime_pipeline import Node
 
 T = TypeVar("T")
+P = ParamSpec("P")
 
 
 def connect(upstream_type: Any, downstream_expects: Any) -> None:
@@ -98,6 +101,52 @@ class TestSubclasses(CompatTestCase):
         self.assertRejected(LabeledBox[int], Box[str])
         self.assertAccepted(list[LabeledBox[int]], list[Box[int]])
         self.assertRejected(list[LabeledBox[int]], list[Box[str]])
+
+
+class Frames(list[int]):
+    pass
+
+
+class Opaque:
+    """A virtual ``Sequence`` whose item type neither Python nor typeshed knows."""
+
+
+Sequence.register(Opaque)
+
+
+class TestStdlibBaseChains(CompatTestCase):
+    """Stdlib classes have no ``__orig_bases__``; their bases come from typeshed."""
+
+    def test_builtin_containers_fit_their_abstract_bases(self):
+        self.assertAccepted(list[int], Sequence[int])
+        self.assertAccepted(list[bool], Iterable[int])
+        self.assertRejected(list[int], Sequence[str])
+        self.assertAccepted(dict[str, int], Mapping[str, int])
+        self.assertRejected(dict[str, int], Mapping[str, str])
+        self.assertAccepted(dict[str, int], Iterable[str])
+        self.assertRejected(dict[str, int], Iterable[int])
+        self.assertAccepted(str, Sequence[str])
+        self.assertRejected(str, Sequence[int])
+        self.assertAccepted(bytes, Sequence[int])
+
+    def test_collections_classes_follow_typeshed(self):
+        self.assertAccepted(Counter[str], dict[str, int])
+        self.assertRejected(Counter[str], dict[str, str])
+        self.assertRejected(Counter[str], dict[int, int])
+        self.assertAccepted(OrderedDict[str, bytes], Mapping[str, bytes])
+        self.assertRejected(OrderedDict[str, bytes], Mapping[str, int])
+        self.assertAccepted(deque[int], MutableSequence[int])
+        self.assertRejected(deque[int], Iterable[str])
+
+    def test_user_subclass_of_a_builtin_is_followed_into_typeshed(self):
+        self.assertAccepted(Frames, Sequence[int])
+        self.assertAccepted(Frames, Iterable[int])
+        self.assertRejected(Frames, Sequence[str])
+
+    def test_classes_typeshed_does_not_know_compare_by_origin_only(self):
+        self.assertAccepted(Opaque, Sequence[int])
+        self.assertAccepted(Opaque, Sequence[str])
+        self.assertRejected(Opaque, Mapping[str, int])
 
 
 class TestUnions(CompatTestCase):
@@ -235,6 +284,63 @@ class TestDeclaredTypes(unittest.TestCase):
                 Node[bytes, None](wait_on_no_upstream="error").subscribe_to(
                     factory(wait_on_no_upstream="error")
                 )
+
+
+ParamSpecToInt = Callable[P, int]
+ParamSpecToStr = Callable[P, str]
+ConcatenateToInt = Callable[Concatenate[int, P], int]
+ConcatenateToStr = Callable[Concatenate[int, P], str]
+
+
+class TestCallables(CompatTestCase):
+    def test_parameters_are_contravariant(self):
+        self.assertAccepted(Callable[[object], int], Callable[[int], int])
+        self.assertRejected(Callable[[int], int], Callable[[object], int])
+        self.assertAccepted(Callable[[Frame], None], Callable[[ColorFrame], None])
+        self.assertRejected(Callable[[ColorFrame], None], Callable[[Frame], None])
+
+    def test_return_type_is_covariant(self):
+        self.assertAccepted(Callable[[int], bool], Callable[[int], int])
+        self.assertRejected(Callable[[int], int], Callable[[int], bool])
+
+    def test_parameter_count_must_match(self):
+        self.assertRejected(Callable[[int, str], int], Callable[[int], int])
+        self.assertRejected(Callable[[int], int], Callable[[int, str], int])
+        self.assertAccepted(Callable[[], int], Callable[[], int])
+
+    def test_downstream_ellipsis_accepts_any_parameters(self):
+        self.assertAccepted(Callable[[int, str], int], Callable[..., int])
+        self.assertAccepted(Callable[[], int], Callable[..., int])
+        self.assertAccepted(Callable[..., int], Callable[..., int])
+        self.assertRejected(Callable[[int], str], Callable[..., int])
+
+    def test_upstream_ellipsis_is_accepted_only_by_ellipsis(self):
+        self.assertRejected(Callable[..., int], Callable[[int], int])
+        self.assertRejected(Callable[..., int], Callable[[], int])
+
+    def test_explicit_any_parameter_follows_the_ellipsis_rule(self):
+        self.assertAccepted(Callable[[int], int], Callable[[Any], int])
+        self.assertAccepted(Callable[[Any], int], Callable[[Any], int])
+        self.assertRejected(Callable[[Any], int], Callable[[int], int])
+
+    def test_param_spec_and_concatenate_are_treated_as_ellipsis(self):
+        for returns_int, returns_str in (
+            (ParamSpecToInt, ParamSpecToStr),
+            (ConcatenateToInt, ConcatenateToStr),
+        ):
+            with self.subTest(params=returns_int):
+                self.assertAccepted(Callable[[int], int], returns_int)
+                self.assertAccepted(Callable[..., int], returns_int)
+                self.assertAccepted(returns_int, Callable[..., int])
+                self.assertRejected(returns_int, Callable[[int], int])
+                self.assertRejected(Callable[[int], int], returns_str)
+
+    def test_stdlib_base_chains_apply_inside_callables(self):
+        self.assertAccepted(Callable[[Sequence[int]], int], Callable[[list[int]], int])
+        self.assertRejected(Callable[[list[int]], int], Callable[[Sequence[int]], int])
+        self.assertRejected(Callable[[Sequence[str]], int], Callable[[list[int]], int])
+        self.assertAccepted(Callable[[], list[int]], Callable[[], Sequence[int]])
+        self.assertRejected(Callable[[], list[str]], Callable[[], Sequence[int]])
 
 
 if __name__ == "__main__":

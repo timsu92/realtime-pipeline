@@ -1,11 +1,13 @@
 """Subscribe-time type compatibility, observed through ``Node.subscribe_to``."""
 
 import unittest
-from typing import Any, Generic, Optional, TypeVar, Union
+from collections.abc import Callable
+from typing import Any, Concatenate, Generic, Optional, ParamSpec, TypeVar, Union
 
 from realtime_pipeline import Node
 
 T = TypeVar("T")
+P = ParamSpec("P")
 
 
 def connect(upstream_type: Any, downstream_expects: Any) -> None:
@@ -235,6 +237,56 @@ class TestDeclaredTypes(unittest.TestCase):
                 Node[bytes, None](wait_on_no_upstream="error").subscribe_to(
                     factory(wait_on_no_upstream="error")
                 )
+
+
+ParamSpecToInt = Callable[P, int]
+ParamSpecToStr = Callable[P, str]
+ConcatenateToInt = Callable[Concatenate[int, P], int]
+ConcatenateToStr = Callable[Concatenate[int, P], str]
+
+
+class TestCallables(CompatTestCase):
+    def test_parameters_are_contravariant(self):
+        self.assertAccepted(Callable[[object], int], Callable[[int], int])
+        self.assertRejected(Callable[[int], int], Callable[[object], int])
+        self.assertAccepted(Callable[[Frame], None], Callable[[ColorFrame], None])
+        self.assertRejected(Callable[[ColorFrame], None], Callable[[Frame], None])
+
+    def test_return_type_is_covariant(self):
+        self.assertAccepted(Callable[[int], bool], Callable[[int], int])
+        self.assertRejected(Callable[[int], int], Callable[[int], bool])
+
+    def test_parameter_count_must_match(self):
+        self.assertRejected(Callable[[int, str], int], Callable[[int], int])
+        self.assertRejected(Callable[[int], int], Callable[[int, str], int])
+        self.assertAccepted(Callable[[], int], Callable[[], int])
+
+    def test_downstream_ellipsis_accepts_any_parameters(self):
+        self.assertAccepted(Callable[[int, str], int], Callable[..., int])
+        self.assertAccepted(Callable[[], int], Callable[..., int])
+        self.assertAccepted(Callable[..., int], Callable[..., int])
+        self.assertRejected(Callable[[int], str], Callable[..., int])
+
+    def test_upstream_ellipsis_is_accepted_only_by_ellipsis(self):
+        self.assertRejected(Callable[..., int], Callable[[int], int])
+        self.assertRejected(Callable[..., int], Callable[[], int])
+
+    def test_explicit_any_parameter_follows_the_ellipsis_rule(self):
+        self.assertAccepted(Callable[[int], int], Callable[[Any], int])
+        self.assertAccepted(Callable[[Any], int], Callable[[Any], int])
+        self.assertRejected(Callable[[Any], int], Callable[[int], int])
+
+    def test_param_spec_and_concatenate_are_treated_as_ellipsis(self):
+        for returns_int, returns_str in (
+            (ParamSpecToInt, ParamSpecToStr),
+            (ConcatenateToInt, ConcatenateToStr),
+        ):
+            with self.subTest(params=returns_int):
+                self.assertAccepted(Callable[[int], int], returns_int)
+                self.assertAccepted(Callable[..., int], returns_int)
+                self.assertAccepted(returns_int, Callable[..., int])
+                self.assertRejected(returns_int, Callable[[int], int])
+                self.assertRejected(Callable[[int], int], returns_str)
 
 
 if __name__ == "__main__":

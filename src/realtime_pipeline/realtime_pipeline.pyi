@@ -898,8 +898,10 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         first hole left by `unsubscribe_from`, or else goes after the others. An
         integer `position` places it as a list index would, counting from the end
         when negative, among this node\'s fixed slots (filled or not) and the
-        upstreams in its variadic part; a position in the variadic part inserts
-        the upstream there.
+        upstreams in its variadic part. A position from the start of the variadic
+        part to the one right after its end inserts the upstream into the variadic
+        part, even if that position is the first trailing fixed slot and already
+        filled.
 
         If check_upstream_types is not "off", the upstream node\'s output type must
         fit the slot it is assigned to. Fixed slots are filled first and the
@@ -928,7 +930,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
 
         Raises:
             ValueError: If upstream node is already subscribed, if `position` points
-                at a fixed slot that is already filled, or if this node has no slot
+                at a fixed slot that is already filled and does not insert into the
+                variadic part, or if this node has no slot
                 left for another upstream.
             IndexError: If `position` is out of range.
             TypeError: If no assignment of the upstreams to slots fits their types.
@@ -942,6 +945,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         """Puts `upstream_node` at `position` among the fixed slots and variadic upstreams.
 
         The positions are `upstreams` followed by the fixed slots no upstream reaches.
+        Every position from the start of the variadic part to the one right after its
+        end inserts into it, so the first trailing fixed slot also inserts there.
         """
     def _assign(
         self, upstreams: Sequence[Node[*tuple[Any, ...], Any] | None], *, by_type: bool

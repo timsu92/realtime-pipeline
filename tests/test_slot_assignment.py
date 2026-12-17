@@ -11,14 +11,16 @@ from realtime_pipeline import Node
 AnyNode = Node[*tuple[Any, ...], Any]
 
 
-def source(output_type: Any, value: Any = None) -> AnyNode:
+def source(output_type: Any, value: Any = None, name: str | None = None) -> AnyNode:
     """A typed source emitting `value` every 10 ms."""
 
     def produce() -> Any:
         time.sleep(0.01)
         return value
 
-    return Node[output_type](target=produce, wait_on_no_upstream="ignore", daemon=True)
+    return Node[output_type](
+        target=produce, wait_on_no_upstream="ignore", daemon=True, name=name
+    )
 
 
 class Recorder:
@@ -91,8 +93,13 @@ def tracked(node: AnyNode) -> AnyNode:
     return node
 
 
-def src(output_type: Any, value: Any = None) -> AnyNode:
-    return tracked(source(output_type, value))
+def src(output_type: Any, value: Any = None, name: str | None = None) -> AnyNode:
+    return tracked(source(output_type, value, name))
+
+
+def taken_by(name: str) -> str:
+    """Pattern of the `ValueError` for a fixed slot occupied by the node `name`."""
+    return rf"already taken by <Node\({name}, "
 
 
 class TestSubscribeOrder(unittest.TestCase):
@@ -241,17 +248,77 @@ class TestPosition(unittest.TestCase):
         node.subscribe_to(src(str, "a"), position=1)
         self.assertEqual(received(node, recorder), (1, "a", "b"))
 
+    def test_position_right_after_an_empty_variadic_part_inserts_into_it(self):
+        # [A, B] with B in the trailing str slot: positions are [A, B, (int)], and
+        # 1 (= -2) is both B's fixed slot and the end of the empty variadic part.
+        for position in (1, -2):
+            with self.subTest(position=position):
+                recorder = Recorder()
+                node = Node[int, *tuple[str, ...], str, int, None](
+                    target=recorder, wait_on_no_upstream=True
+                )
+                node.subscribe_to(src(int, 1))
+                node.subscribe_to(src(str, "b"))
+                node.subscribe_to(src(str, "c"), position=position)
+                node.subscribe_to(src(int, 2), position=-1)
+                self.assertEqual(received(node, recorder), (1, "c", "b", 2))
+
+    def test_position_right_after_a_variadic_part_appends_to_it(self):
+        # Positions are [A, V, B, (int)]; 2 is B's fixed slot and the end of the
+        # variadic part.
+        recorder = Recorder()
+        node = Node[int, *tuple[str, ...], str, int, None](
+            target=recorder, wait_on_no_upstream=True
+        )
+        node.subscribe_to(src(int, 1))
+        node.subscribe_to(src(str, "b"))
+        node.subscribe_to(src(str, "v"), position=1)
+        node.subscribe_to(src(str, "c"), position=2)
+        node.subscribe_to(src(int, 2), position=-1)
+        self.assertEqual(received(node, recorder), (1, "v", "c", "b", 2))
+
     def test_occupied_fixed_slot_raises_value_error(self):
         node = self.three_slots(Recorder())
-        node.subscribe_to(src(int), position=1)
+        node.subscribe_to(src(int, name="occupant"), position=1)
         for position in (1, -2):
-            with self.subTest(position=position), self.assertRaises(ValueError):
+            with (
+                self.subTest(position=position),
+                self.assertRaisesRegex(ValueError, taken_by("occupant")),
+            ):
                 node.subscribe_to(src(int), position=position)
+
+    def test_occupied_fixed_slot_outside_the_variadic_part_raises_value_error(self):
+        # Positions are [A, (variadic: V), B, D]; 1 and 2 insert into the variadic
+        # part, while A's leading slot and D's trailing slot stay taken.
+        node = Node[int, *tuple[str, ...], str, int, None](
+            target=Recorder(), wait_on_no_upstream=True
+        )
+        node.subscribe_to(src(int, name="A"))
+        node.subscribe_to(src(str, name="B"))
+        node.subscribe_to(src(int, name="D"))
+        for position, occupant in ((0, "A"), (-3, "A"), (2, "D"), (-1, "D")):
+            with (
+                self.subTest(position=position),
+                self.assertRaisesRegex(ValueError, taken_by(occupant)),
+            ):
+                node.subscribe_to(src(str), position=position)
+        node.subscribe_to(src(str, name="V"), position=1)
+        for position, occupant in ((0, "A"), (3, "D"), (-1, "D")):
+            with (
+                self.subTest(position=position, variadic="V"),
+                self.assertRaisesRegex(ValueError, taken_by(occupant)),
+            ):
+                node.subscribe_to(src(str), position=position)
 
     def test_out_of_range_position_raises_index_error(self):
         node = self.three_slots(Recorder())
         for position in (3, -4):
-            with self.subTest(position=position), self.assertRaises(IndexError):
+            with (
+                self.subTest(position=position),
+                self.assertRaisesRegex(
+                    IndexError, rf"Position {position} is out of range"
+                ),
+            ):
                 node.subscribe_to(src(int), position=position)
 
     def test_wrong_type_at_position_raises_type_error(self):
@@ -265,12 +332,12 @@ class TestPosition(unittest.TestCase):
         recorder = Recorder()
         node = self.three_slots(recorder, check_upstream_types="off")
         node.subscribe_to(src(int, 3), position=-1)
-        node.subscribe_to(src(int, 1))
+        node.subscribe_to(src(int, 1, name="first"))
         node.subscribe_to(src(int, 2))
         self.assertEqual(received(node, recorder), (1, 2, 3))
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, taken_by("first")):
             node.subscribe_to(src(int), position=0)
-        with self.assertRaises(IndexError):
+        with self.assertRaisesRegex(IndexError, "Position 5 is out of range"):
             node.subscribe_to(src(int), position=5)
 
 

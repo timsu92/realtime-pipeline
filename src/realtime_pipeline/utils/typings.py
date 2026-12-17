@@ -46,6 +46,11 @@ def is_type_compatible(actual_type: object, expected_type: object) -> bool:
     - An upstream ``TypeVar`` says nothing about the data, so it is not checked.
     - Unions: every member of an upstream union must be accepted by the
       downstream, and a downstream union accepts what any of its members accepts.
+    - Numeric promotion as in PEP 484: ``int`` (``bool`` included) is accepted
+      as ``float`` and ``int`` or ``float`` as ``complex``, also nested, except
+      under an invariant type parameter (``list[int]`` → ``list[float]`` is
+      rejected, ``Sequence[int]`` → ``Sequence[float]`` accepted) and in an
+      ndarray dtype.
     - Classes: subclasses are accepted (``bool`` → ``int``). Type parameters are
       followed up the upstream's base chain through ``__orig_bases__``, and for
       stdlib classes through typeshed (``list[int]`` → ``Sequence[int]``); when
@@ -60,10 +65,10 @@ def is_type_compatible(actual_type: object, expected_type: object) -> bool:
       ``Sequence`` a tuple is the union of its items. Tuple subclasses and
       ``NamedTuple`` compare like the ``tuple[...]`` they are built on.
     """
-    return _compatible(actual_type, expected_type, upstream_is_sub=True)
+    return _compatible(actual_type, expected_type, upstream_is_sub=True, promote=True)
 
 
-def _compatible(sub: object, sup: object, upstream_is_sub: bool) -> bool:
+def _compatible(sub: object, sup: object, upstream_is_sub: bool, promote: bool) -> bool:
     """Whether ``sub`` is a subtype of ``sup``, with the upstream on the side given.
 
     The direction flips inside a ``Callable``'s parameters, but the wildcard
@@ -86,7 +91,7 @@ def _compatible(sub: object, sup: object, upstream_is_sub: bool) -> bool:
         if bound is None:
             return True
         sub, sup = (sub, bound) if upstream_is_sub else (bound, sup)
-        return _compatible(sub, sup, upstream_is_sub)
+        return _compatible(sub, sup, upstream_is_sub, promote)
     if upstream is Any:
         return False
     if isinstance(upstream, TypeVar):
@@ -95,17 +100,20 @@ def _compatible(sub: object, sup: object, upstream_is_sub: bool) -> bool:
     sub_origin = get_origin(sub)
     sup_origin = get_origin(sup)
     if _is_union_origin(sub_origin):
-        return all(_compatible(m, sup, upstream_is_sub) for m in get_args(sub))
+        return all(_compatible(m, sup, upstream_is_sub, promote) for m in get_args(sub))
     if _is_union_origin(sup_origin):
-        return any(_compatible(sub, m, upstream_is_sub) for m in get_args(sup))
-    ndarray_result = _ndarray_compatible(sub, sup, upstream_is_sub)
+        return any(_compatible(sub, m, upstream_is_sub, promote) for m in get_args(sup))
+    ndarray_result = _ndarray_compatible(sub, sup, upstream_is_sub, promote)
     if ndarray_result is not None:
         return ndarray_result
     if sub_origin is tuple:
-        return _tuple_compatible(sub, sup, upstream_is_sub)
+        return _tuple_compatible(sub, sup, upstream_is_sub, promote)
     sub_as_tuple = _tuple_subclass_as_tuple(sub, sup)
     if sub_as_tuple is not None:
-        return _tuple_compatible(sub_as_tuple, sup, upstream_is_sub)
+        return _tuple_compatible(sub_as_tuple, sup, upstream_is_sub, promote)
+
+    if promote and _promotes(sub, sup):
+        return True
 
     sub_cls = sub if sub_origin is None else sub_origin
     sup_cls = sup if sup_origin is None else sup_origin
@@ -124,8 +132,22 @@ def _compatible(sub: object, sup: object, upstream_is_sub: bool) -> bool:
     if sub_args is None:
         return True
     if sup_origin is Callable:
-        return _callable_args_compatible(sub_args, sup_args, upstream_is_sub)
-    return _args_compatible(sub_args, sup_args, upstream_is_sub)
+        return _callable_args_compatible(sub_args, sup_args, upstream_is_sub, promote)
+    return _class_args_compatible(sub_args, sup_args, sup_cls, upstream_is_sub, promote)
+
+
+_PROMOTIONS: dict[type, tuple[type, ...]] = {float: (int,), complex: (int, float)}
+
+
+def _promotes(sub: object, sup: object) -> bool:
+    """Whether PEP 484 numeric promotion lets ``sub`` stand for the class ``sup``.
+
+    ``int`` (``bool`` included) is accepted as ``float``, and ``int`` or
+    ``float`` as ``complex``, like pyright does.
+    """
+    if not _is_class(sub) or not isinstance(sup, type):
+        return False
+    return issubclass(sub, _PROMOTIONS.get(sup, ()))
 
 
 def _normalize(tp: object) -> object:
@@ -145,7 +167,9 @@ def _type_var_bound(type_var: TypeVar) -> object | None:
 _UNKNOWN_SCALAR = TypeVar("_UNKNOWN_SCALAR")
 
 
-def _ndarray_compatible(sub: object, sup: object, upstream_is_sub: bool) -> bool | None:
+def _ndarray_compatible(
+    sub: object, sup: object, upstream_is_sub: bool, promote: bool
+) -> bool | None:
     """Compare two numpy ndarray types by class and dtype, ignoring the shape.
 
     ``None`` if either is not an ndarray type. An undeclared dtype counts as an
@@ -164,22 +188,59 @@ def _ndarray_compatible(sub: object, sup: object, upstream_is_sub: bool) -> bool
         _UNKNOWN_SCALAR if sub_scalar is None else sub_scalar,
         _UNKNOWN_SCALAR if sup_scalar is None else sup_scalar,
         upstream_is_sub,
+        promote=False,
     )
 
 
 def _args_compatible(
-    sub_args: tuple[object, ...], sup_args: tuple[object, ...], upstream_is_sub: bool
+    sub_args: tuple[object, ...],
+    sup_args: tuple[object, ...],
+    upstream_is_sub: bool,
+    promote: bool,
 ) -> bool:
     if len(sub_args) != len(sup_args):
         return False
     return all(
-        _compatible(sub, sup, upstream_is_sub)
+        _compatible(sub, sup, upstream_is_sub, promote)
         for sub, sup in zip(sub_args, sup_args, strict=True)
     )
 
 
+def _class_args_compatible(
+    sub_args: tuple[object, ...],
+    sup_args: tuple[object, ...],
+    sup_cls: type,
+    upstream_is_sub: bool,
+    promote: bool,
+) -> bool:
+    """Compare the type arguments of two classes, as those of ``sup_cls``.
+
+    Numeric promotion stays on only for the covariant parameters of
+    ``sup_cls``: ``Sequence[int]`` → ``Sequence[float]`` but not
+    ``list[int]`` → ``list[float]``, as a ``list[float]`` may be given floats.
+    """
+    if len(sub_args) != len(sup_args):
+        return False
+    covariant = _covariant_params(sup_cls)
+    return all(
+        _compatible(
+            sub, sup, upstream_is_sub, promote and i < len(covariant) and covariant[i]
+        )
+        for i, (sub, sup) in enumerate(zip(sub_args, sup_args, strict=True))
+    )
+
+
+def _covariant_params(cls: type) -> tuple[bool, ...]:
+    """Which type parameters of ``cls`` are declared covariant."""
+    params, _ = _generic_bases(cls)
+    return tuple(isinstance(p, TypeVar) and p.__covariant__ for p in params)
+
+
 def _callable_args_compatible(
-    sub_args: tuple[object, ...], sup_args: tuple[object, ...], upstream_is_sub: bool
+    sub_args: tuple[object, ...],
+    sup_args: tuple[object, ...],
+    upstream_is_sub: bool,
+    promote: bool,
 ) -> bool:
     """Compare the ``(params, return)`` arguments of two ``Callable`` types.
 
@@ -192,7 +253,7 @@ def _callable_args_compatible(
     another ``...``. ``ParamSpec`` and ``Concatenate`` are treated as ``...``.
     """
     (sub_params, sub_return), (sup_params, sup_return) = sub_args, sup_args
-    if not _compatible(sub_return, sup_return, upstream_is_sub):
+    if not _compatible(sub_return, sup_return, upstream_is_sub, promote):
         return False
     upstream_params, downstream_params = (
         (sub_params, sup_params) if upstream_is_sub else (sup_params, sub_params)
@@ -208,7 +269,7 @@ def _callable_args_compatible(
     if len(sub_list) != len(sup_list):
         return False
     return all(
-        _compatible(sup_param, sub_param, not upstream_is_sub)
+        _compatible(sup_param, sub_param, not upstream_is_sub, promote)
         for sub_param, sup_param in zip(sub_list, sup_list, strict=True)
     )
 
@@ -276,7 +337,9 @@ def _unpacked_inner(arg: object) -> object | None:
     return None
 
 
-def _tuple_compatible(sub: object, sup: object, upstream_is_sub: bool) -> bool:
+def _tuple_compatible(
+    sub: object, sup: object, upstream_is_sub: bool, promote: bool
+) -> bool:
     """Compare a parameterised tuple ``sub`` with ``sup``.
 
     Against another tuple, every length ``sub`` may have must be accepted by
@@ -290,7 +353,7 @@ def _tuple_compatible(sub: object, sup: object, upstream_is_sub: bool) -> bool:
     """
     sub_shape = _tuple_shape(sub)
     if get_origin(sup) is not tuple:
-        if not _compatible(tuple, sup, upstream_is_sub):
+        if not _compatible(tuple, sup, upstream_is_sub, promote):
             return False
         sup_args = get_args(sup)
         if not sup_args:
@@ -300,15 +363,17 @@ def _tuple_compatible(sub: object, sup: object, upstream_is_sub: bool) -> bool:
             return False
         for item in sub_shape.entries:
             item_args = _args_as_base(tuple, (item,), sup_cls)
-            if item_args is not None and not _args_compatible(
-                item_args, sup_args, upstream_is_sub
+            if item_args is not None and not _class_args_compatible(
+                item_args, sup_args, sup_cls, upstream_is_sub, promote
             ):
                 return False
         return True
 
     sup_shape = _tuple_shape(sup)
     if sub_shape.unbounded is None:
-        return _fixed_items_compatible(sub_shape.prefix, sup_shape, upstream_is_sub)
+        return _fixed_items_compatible(
+            sub_shape.prefix, sup_shape, upstream_is_sub, promote
+        )
     if sup_shape.unbounded is None:
         return False
     # Each extra repetition of the unbounded part only adds an item that falls
@@ -319,25 +384,26 @@ def _tuple_compatible(sub: object, sup: object, upstream_is_sub: bool) -> bool:
             sub_shape.prefix + sub_shape.unbounded * repeat + sub_shape.suffix,
             sup_shape,
             upstream_is_sub,
+            promote,
         )
         for repeat in range(sup_shape.fixed_count + 2)
     )
 
 
 def _fixed_items_compatible(
-    items: tuple[object, ...], sup: _TupleShape, upstream_is_sub: bool
+    items: tuple[object, ...], sup: _TupleShape, upstream_is_sub: bool, promote: bool
 ) -> bool:
     """Whether a tuple of exactly ``items`` fits the tuple shape ``sup``."""
     if sup.unbounded is None:
-        return _args_compatible(items, sup.prefix, upstream_is_sub)
+        return _args_compatible(items, sup.prefix, upstream_is_sub, promote)
     if len(items) < sup.fixed_count:
         return False
     middle_end = len(items) - len(sup.suffix)
     return (
-        _args_compatible(items[: len(sup.prefix)], sup.prefix, upstream_is_sub)
-        and _args_compatible(items[middle_end:], sup.suffix, upstream_is_sub)
+        _args_compatible(items[: len(sup.prefix)], sup.prefix, upstream_is_sub, promote)
+        and _args_compatible(items[middle_end:], sup.suffix, upstream_is_sub, promote)
         and all(
-            _compatible(item, sup.unbounded[0], upstream_is_sub)
+            _compatible(item, sup.unbounded[0], upstream_is_sub, promote)
             for item in items[len(sup.prefix) : middle_end]
         )
     )

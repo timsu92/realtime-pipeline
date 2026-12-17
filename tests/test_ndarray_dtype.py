@@ -4,7 +4,7 @@ import subprocess
 import sys
 import textwrap
 import unittest
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any, TypeVar
 
 import numpy as np
@@ -82,6 +82,13 @@ class TestSubscribeNDArray(CompatTestCase):
     def test_dtype_union_is_compared_as_a_union(self):
         self.assertAccepted(NDArray[np.uint8], NDArray[np.uint8 | np.int8])
         self.assertRejected(NDArray[np.uint8 | np.int8], NDArray[np.uint8])
+
+    def test_dtype_is_not_numerically_promoted(self):
+        for up in SPELLINGS.values():
+            for down in SPELLINGS.values():
+                self.assertRejected(up(np.int64), down(np.float64))
+                self.assertRejected(up(np.float64), down(np.complex128))
+        self.assertRejected(Sequence[NDArray[np.int64]], Sequence[NDArray[np.float64]])
 
     def test_nested_ndarray_is_checked(self):
         self.assertAccepted(list[NDArray[np.uint8]], list[NDArray[np.uint8]])

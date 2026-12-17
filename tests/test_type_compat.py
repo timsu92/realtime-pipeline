@@ -602,5 +602,57 @@ class TestTupleSubclasses(CompatTestCase):
         self.assertRejected(list[Labelled], Sequence[tuple[int, int]])
 
 
+T_co = TypeVar("T_co", covariant=True)
+
+
+class Box2(Generic[T_co]):
+    """A covariant box."""
+
+
+class TestNumericPromotion(CompatTestCase):
+    """``int`` → ``float`` and ``int``/``float`` → ``complex``, as PEP 484 and pyright allow."""
+
+    def test_scalars_are_promoted(self):
+        self.assertAccepted(int, float)
+        self.assertAccepted(int, complex)
+        self.assertAccepted(float, complex)
+        self.assertAccepted(bool, float)
+        self.assertAccepted(bool, complex)
+
+    def test_promotion_is_one_way(self):
+        self.assertRejected(float, int)
+        self.assertRejected(complex, float)
+        self.assertRejected(complex, int)
+
+    def test_promotion_applies_inside_unions_callables_and_tuples(self):
+        self.assertAccepted(int | None, float | None)
+        self.assertAccepted(
+            Optional[int],  # noqa: UP045
+            Union[float, str, None],  # noqa: UP007
+        )
+        self.assertAccepted(Callable[[], int], Callable[[], float])
+        self.assertAccepted(Callable[[float], None], Callable[[int], None])
+        self.assertRejected(Callable[[int], None], Callable[[float], None])
+        self.assertAccepted(tuple[int, float], tuple[float, complex])
+        self.assertAccepted(tuple[int, ...], tuple[float, ...])
+        self.assertRejected(tuple[float, ...], tuple[int, ...])
+
+    def test_covariant_containers_promote_their_items(self):
+        self.assertAccepted(Sequence[int], Sequence[float])
+        self.assertAccepted(list[int], Sequence[float])
+        self.assertAccepted(tuple[int, ...], Sequence[complex])
+        self.assertAccepted(frozenset[bool], frozenset[float])
+        self.assertAccepted(Mapping[str, int], Mapping[str, float])
+        self.assertAccepted(Box2[int], Box2[float])
+
+    def test_invariant_containers_do_not_promote(self):
+        self.assertRejected(list[int], list[float])
+        self.assertRejected(dict[str, int], dict[str, float])
+        self.assertRejected(Mapping[int, str], Mapping[float, str])
+        self.assertRejected(Box[int], Box[float])
+        self.assertRejected(list[Sequence[int]], list[Sequence[float]])
+        self.assertRejected(Sequence[list[int]], Sequence[list[float]])
+
+
 if __name__ == "__main__":
     unittest.main()

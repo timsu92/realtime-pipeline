@@ -89,21 +89,63 @@ and keep the types of the rest.
 """
 
 OVERLOAD_IMPORTS = (
-    "from typing import overload\nfrom typing_extensions import deprecated\n"
+    "from typing import Protocol, overload\nfrom typing_extensions import deprecated\n"
 )
 OVERLOAD_TYPE_VARS = (
     "".join(f"_A{i} = TypeVar('_A{i}')\n" for i in range(1, OVERLOAD_CAP + 2))
     + "_V = TypeVar('_V')\n_R = TypeVar('_R')\n_Rest = TypeVarTuple('_Rest')\n"
 )
+
+
+def _defaults_protocol_name(arity: int, defaults: int) -> str:
+    return f"_Target{arity}With{defaults}Defaults"
+
+
+def _defaults_protocols() -> str:
+    """Callback protocols for targets whose trailing parameters have defaults.
+
+    A plain `Callable[[...], R]` cannot say that a parameter has a default, so
+    each arity up to the cap gets one protocol per number of trailing defaults.
+    Parameters are positional-only, so any parameter names match. pyright
+    requires the parameter type variables to be contravariant and the return
+    type variable covariant.
+    """
+    type_vars = (
+        "".join(
+            f"_P{i}_contra = TypeVar('_P{i}_contra', contravariant=True)\n"
+            for i in range(1, OVERLOAD_CAP + 1)
+        )
+        + "_R_co = TypeVar('_R_co', covariant=True)\n"
+    )
+    protocols: list[str] = []
+    for arity in range(1, OVERLOAD_CAP + 1):
+        for defaults in range(1, arity + 1):
+            params = [
+                f"p{i}: _P{i}_contra" + (" = ..." if i > arity - defaults else "")
+                for i in range(1, arity + 1)
+            ]
+            type_params = ", ".join(
+                [*(f"_P{i}_contra" for i in range(1, arity + 1)), "_R_co"]
+            )
+            protocols.append(
+                f"class {_defaults_protocol_name(arity, defaults)}"
+                f"(Protocol[{type_params}]):\n"
+                f"    def __call__(self, {', '.join(params)}, /) -> _R_co: ...\n"
+            )
+    return type_vars + "\n" + "\n".join(protocols)
+
+
 DEPRECATED_PLAIN_VARIADIC = "annotate *args as `X | Missing`"
 NON_IGNORE_POLICIES = 'Literal[True, "warn_once", "warn_always", "error"] | None'
 
 
-def _ignore_shapes() -> list[tuple[list[str], str | None]]:
+def _ignore_shapes() -> list[tuple[list[str], str | None, int]]:
     """The upstream shapes of the `"ignore"` overloads, in resolution order.
 
     Each shape is the list of upstream types (with an unpacked variadic part
-    written as `*tuple[...]`) and the deprecation message, if any.
+    written as `*tuple[...]`), the deprecation message, if any, and how many
+    trailing parameters have defaults. A parameter with a default receives the
+    default instead of `MISSING`, so its type needs no `Missing`.
 
     pyright takes the first overload that matches, so the order decides the
     inferred shape:
@@ -113,23 +155,34 @@ def _ignore_shapes() -> list[tuple[list[str], str | None]]:
       since a longer prefix also matches a target with fewer leading parameters.
     - Fixed arities go from long to short, since a shorter `Callable` also matches
       a target whose extra parameters have defaults, and those are slots too.
+      Each arity requires `Missing` on every parameter first, then on all but the
+      last 1, 2, ... parameters, which must have defaults instead.
     - Beyond the cap, the first `OVERLOAD_CAP` parameters still need `Missing`.
     - A target without parameters needs nothing, and is checked last because any
       `*args` target matches it too.
     """
     missing = [f"_A{i} | Missing" for i in range(1, OVERLOAD_CAP + 1)]
-    shapes: list[tuple[list[str], str | None]] = []
+    shapes: list[tuple[list[str], str | None, int]] = []
     shapes += [
-        (missing[:k] + ["*tuple[_V | Missing, ...]"], None)
+        (missing[:k] + ["*tuple[_V | Missing, ...]"], None, 0)
         for k in range(OVERLOAD_CAP + 1)
     ]
     shapes += [
-        (missing[:k] + ["*tuple[_V, ...]"], DEPRECATED_PLAIN_VARIADIC)
+        (missing[:k] + ["*tuple[_V, ...]"], DEPRECATED_PLAIN_VARIADIC, 0)
         for k in range(OVERLOAD_CAP + 1)
     ]
-    shapes += [(missing[:k], None) for k in range(OVERLOAD_CAP, 0, -1)]
-    shapes.append((missing + [f"_A{OVERLOAD_CAP + 1}", "*_Rest"], None))
-    shapes.append(([], None))
+    shapes += [
+        (
+            missing[: k - defaults]
+            + [f"_A{i}" for i in range(k - defaults + 1, k + 1)],
+            None,
+            defaults,
+        )
+        for k in range(OVERLOAD_CAP, 0, -1)
+        for defaults in range(k + 1)
+    ]
+    shapes.append((missing + [f"_A{OVERLOAD_CAP + 1}", "*_Rest"], None, 0))
+    shapes.append(([], None, 0))
     return shapes
 
 
@@ -187,15 +240,20 @@ def _init_overloads(init: ast.FunctionDef) -> list[ast.FunctionDef]:
         # Without a target, the node overrides `run` and nothing can be checked.
         variant(None, ("None", "None"), None),
     ]
-    for upstreams, deprecation in _ignore_shapes():
+    for upstreams, deprecation, defaults in _ignore_shapes():
         upstream_list = ", ".join(upstreams)
         self_type = f"Node[{upstream_list}, _R]" if upstreams else "Node[_R]"
+        target_type = (
+            f"{_defaults_protocol_name(len(upstreams), defaults)}[{upstream_list}, _R]"
+            if defaults
+            else f"Callable[[{upstream_list}], _R]"
+        )
         overloads.append(
             variant(
                 self_type,
                 # `...` because `target` comes after `acceptable_time_bias`, which
                 # has a default; the overload without a target catches omission.
-                (f"Callable[[{upstream_list}], _R]", "..."),
+                (target_type, "..."),
                 ('Literal["ignore"]', None),
                 deprecation,
             )
@@ -208,9 +266,9 @@ def _init_overloads(init: ast.FunctionDef) -> list[ast.FunctionDef]:
 def inject_init_overloads(stub: str) -> str:
     """Replaces `Node.__init__` with the generated overloads.
 
-    Under `wait_on_no_upstream="ignore"` every target parameter must accept
-    `Missing`, and the node's upstream types are inferred from the target with
-    `| Missing` kept.
+    Under `wait_on_no_upstream="ignore"` every target parameter without a
+    default must accept `Missing`, and the node's upstream types are inferred
+    from the target with `| Missing` kept.
 
     The overloads carry no docstring. Hovering `Node(...)` still shows
     `__init__`'s, because pyright takes a docstring missing from a stub from the
@@ -235,13 +293,19 @@ def inject_init_overloads(stub: str) -> str:
         for overload in _init_overloads(init)
     )
 
+    # mypy, which stubtest runs, gives up checking this many overloads for
+    # overlap and reports that as an error on the first one.
+    overloads = overloads.replace(
+        "@overload", "@overload  # type: ignore[performance-limit]", 1
+    )
+
     lines = stub.splitlines(keepends=True)
     lines[init.lineno - 1 : init.end_lineno] = [overloads + "\n"]
     stub = "".join(lines)
 
     stub, count = re.subn(
         r"^DownstreamT = TypeVar\(.*\)\n",
-        lambda match: match.group(0) + OVERLOAD_TYPE_VARS,
+        lambda match: match.group(0) + OVERLOAD_TYPE_VARS + _defaults_protocols(),
         stub,
         count=1,
         flags=re.MULTILINE,

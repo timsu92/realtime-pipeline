@@ -8,6 +8,7 @@ from typing import (
     Generic,
     Literal,
     NoReturn,
+    Protocol,
     Self,
     TypeAlias,
     TypeVar,
@@ -38,6 +39,620 @@ _A9 = TypeVar("_A9")
 _V = TypeVar("_V")
 _R = TypeVar("_R")
 _Rest = TypeVarTuple("_Rest")
+_P1_contra = TypeVar("_P1_contra", contravariant=True)
+_P2_contra = TypeVar("_P2_contra", contravariant=True)
+_P3_contra = TypeVar("_P3_contra", contravariant=True)
+_P4_contra = TypeVar("_P4_contra", contravariant=True)
+_P5_contra = TypeVar("_P5_contra", contravariant=True)
+_P6_contra = TypeVar("_P6_contra", contravariant=True)
+_P7_contra = TypeVar("_P7_contra", contravariant=True)
+_P8_contra = TypeVar("_P8_contra", contravariant=True)
+_R_co = TypeVar("_R_co", covariant=True)
+
+class _Target1With1Defaults(Protocol[_P1_contra, _R_co]):
+    def __call__(self, p1: _P1_contra = ..., /) -> _R_co: ...
+
+class _Target2With1Defaults(Protocol[_P1_contra, _P2_contra, _R_co]):
+    def __call__(self, p1: _P1_contra, p2: _P2_contra = ..., /) -> _R_co: ...
+
+class _Target2With2Defaults(Protocol[_P1_contra, _P2_contra, _R_co]):
+    def __call__(self, p1: _P1_contra = ..., p2: _P2_contra = ..., /) -> _R_co: ...
+
+class _Target3With1Defaults(Protocol[_P1_contra, _P2_contra, _P3_contra, _R_co]):
+    def __call__(
+        self, p1: _P1_contra, p2: _P2_contra, p3: _P3_contra = ..., /
+    ) -> _R_co: ...
+
+class _Target3With2Defaults(Protocol[_P1_contra, _P2_contra, _P3_contra, _R_co]):
+    def __call__(
+        self, p1: _P1_contra, p2: _P2_contra = ..., p3: _P3_contra = ..., /
+    ) -> _R_co: ...
+
+class _Target3With3Defaults(Protocol[_P1_contra, _P2_contra, _P3_contra, _R_co]):
+    def __call__(
+        self, p1: _P1_contra = ..., p2: _P2_contra = ..., p3: _P3_contra = ..., /
+    ) -> _R_co: ...
+
+class _Target4With1Defaults(
+    Protocol[_P1_contra, _P2_contra, _P3_contra, _P4_contra, _R_co]
+):
+    def __call__(
+        self, p1: _P1_contra, p2: _P2_contra, p3: _P3_contra, p4: _P4_contra = ..., /
+    ) -> _R_co: ...
+
+class _Target4With2Defaults(
+    Protocol[_P1_contra, _P2_contra, _P3_contra, _P4_contra, _R_co]
+):
+    def __call__(
+        self,
+        p1: _P1_contra,
+        p2: _P2_contra,
+        p3: _P3_contra = ...,
+        p4: _P4_contra = ...,
+        /,
+    ) -> _R_co: ...
+
+class _Target4With3Defaults(
+    Protocol[_P1_contra, _P2_contra, _P3_contra, _P4_contra, _R_co]
+):
+    def __call__(
+        self,
+        p1: _P1_contra,
+        p2: _P2_contra = ...,
+        p3: _P3_contra = ...,
+        p4: _P4_contra = ...,
+        /,
+    ) -> _R_co: ...
+
+class _Target4With4Defaults(
+    Protocol[_P1_contra, _P2_contra, _P3_contra, _P4_contra, _R_co]
+):
+    def __call__(
+        self,
+        p1: _P1_contra = ...,
+        p2: _P2_contra = ...,
+        p3: _P3_contra = ...,
+        p4: _P4_contra = ...,
+        /,
+    ) -> _R_co: ...
+
+class _Target5With1Defaults(
+    Protocol[_P1_contra, _P2_contra, _P3_contra, _P4_contra, _P5_contra, _R_co]
+):
+    def __call__(
+        self,
+        p1: _P1_contra,
+        p2: _P2_contra,
+        p3: _P3_contra,
+        p4: _P4_contra,
+        p5: _P5_contra = ...,
+        /,
+    ) -> _R_co: ...
+
+class _Target5With2Defaults(
+    Protocol[_P1_contra, _P2_contra, _P3_contra, _P4_contra, _P5_contra, _R_co]
+):
+    def __call__(
+        self,
+        p1: _P1_contra,
+        p2: _P2_contra,
+        p3: _P3_contra,
+        p4: _P4_contra = ...,
+        p5: _P5_contra = ...,
+        /,
+    ) -> _R_co: ...
+
+class _Target5With3Defaults(
+    Protocol[_P1_contra, _P2_contra, _P3_contra, _P4_contra, _P5_contra, _R_co]
+):
+    def __call__(
+        self,
+        p1: _P1_contra,
+        p2: _P2_contra,
+        p3: _P3_contra = ...,
+        p4: _P4_contra = ...,
+        p5: _P5_contra = ...,
+        /,
+    ) -> _R_co: ...
+
+class _Target5With4Defaults(
+    Protocol[_P1_contra, _P2_contra, _P3_contra, _P4_contra, _P5_contra, _R_co]
+):
+    def __call__(
+        self,
+        p1: _P1_contra,
+        p2: _P2_contra = ...,
+        p3: _P3_contra = ...,
+        p4: _P4_contra = ...,
+        p5: _P5_contra = ...,
+        /,
+    ) -> _R_co: ...
+
+class _Target5With5Defaults(
+    Protocol[_P1_contra, _P2_contra, _P3_contra, _P4_contra, _P5_contra, _R_co]
+):
+    def __call__(
+        self,
+        p1: _P1_contra = ...,
+        p2: _P2_contra = ...,
+        p3: _P3_contra = ...,
+        p4: _P4_contra = ...,
+        p5: _P5_contra = ...,
+        /,
+    ) -> _R_co: ...
+
+class _Target6With1Defaults(
+    Protocol[
+        _P1_contra, _P2_contra, _P3_contra, _P4_contra, _P5_contra, _P6_contra, _R_co
+    ]
+):
+    def __call__(
+        self,
+        p1: _P1_contra,
+        p2: _P2_contra,
+        p3: _P3_contra,
+        p4: _P4_contra,
+        p5: _P5_contra,
+        p6: _P6_contra = ...,
+        /,
+    ) -> _R_co: ...
+
+class _Target6With2Defaults(
+    Protocol[
+        _P1_contra, _P2_contra, _P3_contra, _P4_contra, _P5_contra, _P6_contra, _R_co
+    ]
+):
+    def __call__(
+        self,
+        p1: _P1_contra,
+        p2: _P2_contra,
+        p3: _P3_contra,
+        p4: _P4_contra,
+        p5: _P5_contra = ...,
+        p6: _P6_contra = ...,
+        /,
+    ) -> _R_co: ...
+
+class _Target6With3Defaults(
+    Protocol[
+        _P1_contra, _P2_contra, _P3_contra, _P4_contra, _P5_contra, _P6_contra, _R_co
+    ]
+):
+    def __call__(
+        self,
+        p1: _P1_contra,
+        p2: _P2_contra,
+        p3: _P3_contra,
+        p4: _P4_contra = ...,
+        p5: _P5_contra = ...,
+        p6: _P6_contra = ...,
+        /,
+    ) -> _R_co: ...
+
+class _Target6With4Defaults(
+    Protocol[
+        _P1_contra, _P2_contra, _P3_contra, _P4_contra, _P5_contra, _P6_contra, _R_co
+    ]
+):
+    def __call__(
+        self,
+        p1: _P1_contra,
+        p2: _P2_contra,
+        p3: _P3_contra = ...,
+        p4: _P4_contra = ...,
+        p5: _P5_contra = ...,
+        p6: _P6_contra = ...,
+        /,
+    ) -> _R_co: ...
+
+class _Target6With5Defaults(
+    Protocol[
+        _P1_contra, _P2_contra, _P3_contra, _P4_contra, _P5_contra, _P6_contra, _R_co
+    ]
+):
+    def __call__(
+        self,
+        p1: _P1_contra,
+        p2: _P2_contra = ...,
+        p3: _P3_contra = ...,
+        p4: _P4_contra = ...,
+        p5: _P5_contra = ...,
+        p6: _P6_contra = ...,
+        /,
+    ) -> _R_co: ...
+
+class _Target6With6Defaults(
+    Protocol[
+        _P1_contra, _P2_contra, _P3_contra, _P4_contra, _P5_contra, _P6_contra, _R_co
+    ]
+):
+    def __call__(
+        self,
+        p1: _P1_contra = ...,
+        p2: _P2_contra = ...,
+        p3: _P3_contra = ...,
+        p4: _P4_contra = ...,
+        p5: _P5_contra = ...,
+        p6: _P6_contra = ...,
+        /,
+    ) -> _R_co: ...
+
+class _Target7With1Defaults(
+    Protocol[
+        _P1_contra,
+        _P2_contra,
+        _P3_contra,
+        _P4_contra,
+        _P5_contra,
+        _P6_contra,
+        _P7_contra,
+        _R_co,
+    ]
+):
+    def __call__(
+        self,
+        p1: _P1_contra,
+        p2: _P2_contra,
+        p3: _P3_contra,
+        p4: _P4_contra,
+        p5: _P5_contra,
+        p6: _P6_contra,
+        p7: _P7_contra = ...,
+        /,
+    ) -> _R_co: ...
+
+class _Target7With2Defaults(
+    Protocol[
+        _P1_contra,
+        _P2_contra,
+        _P3_contra,
+        _P4_contra,
+        _P5_contra,
+        _P6_contra,
+        _P7_contra,
+        _R_co,
+    ]
+):
+    def __call__(
+        self,
+        p1: _P1_contra,
+        p2: _P2_contra,
+        p3: _P3_contra,
+        p4: _P4_contra,
+        p5: _P5_contra,
+        p6: _P6_contra = ...,
+        p7: _P7_contra = ...,
+        /,
+    ) -> _R_co: ...
+
+class _Target7With3Defaults(
+    Protocol[
+        _P1_contra,
+        _P2_contra,
+        _P3_contra,
+        _P4_contra,
+        _P5_contra,
+        _P6_contra,
+        _P7_contra,
+        _R_co,
+    ]
+):
+    def __call__(
+        self,
+        p1: _P1_contra,
+        p2: _P2_contra,
+        p3: _P3_contra,
+        p4: _P4_contra,
+        p5: _P5_contra = ...,
+        p6: _P6_contra = ...,
+        p7: _P7_contra = ...,
+        /,
+    ) -> _R_co: ...
+
+class _Target7With4Defaults(
+    Protocol[
+        _P1_contra,
+        _P2_contra,
+        _P3_contra,
+        _P4_contra,
+        _P5_contra,
+        _P6_contra,
+        _P7_contra,
+        _R_co,
+    ]
+):
+    def __call__(
+        self,
+        p1: _P1_contra,
+        p2: _P2_contra,
+        p3: _P3_contra,
+        p4: _P4_contra = ...,
+        p5: _P5_contra = ...,
+        p6: _P6_contra = ...,
+        p7: _P7_contra = ...,
+        /,
+    ) -> _R_co: ...
+
+class _Target7With5Defaults(
+    Protocol[
+        _P1_contra,
+        _P2_contra,
+        _P3_contra,
+        _P4_contra,
+        _P5_contra,
+        _P6_contra,
+        _P7_contra,
+        _R_co,
+    ]
+):
+    def __call__(
+        self,
+        p1: _P1_contra,
+        p2: _P2_contra,
+        p3: _P3_contra = ...,
+        p4: _P4_contra = ...,
+        p5: _P5_contra = ...,
+        p6: _P6_contra = ...,
+        p7: _P7_contra = ...,
+        /,
+    ) -> _R_co: ...
+
+class _Target7With6Defaults(
+    Protocol[
+        _P1_contra,
+        _P2_contra,
+        _P3_contra,
+        _P4_contra,
+        _P5_contra,
+        _P6_contra,
+        _P7_contra,
+        _R_co,
+    ]
+):
+    def __call__(
+        self,
+        p1: _P1_contra,
+        p2: _P2_contra = ...,
+        p3: _P3_contra = ...,
+        p4: _P4_contra = ...,
+        p5: _P5_contra = ...,
+        p6: _P6_contra = ...,
+        p7: _P7_contra = ...,
+        /,
+    ) -> _R_co: ...
+
+class _Target7With7Defaults(
+    Protocol[
+        _P1_contra,
+        _P2_contra,
+        _P3_contra,
+        _P4_contra,
+        _P5_contra,
+        _P6_contra,
+        _P7_contra,
+        _R_co,
+    ]
+):
+    def __call__(
+        self,
+        p1: _P1_contra = ...,
+        p2: _P2_contra = ...,
+        p3: _P3_contra = ...,
+        p4: _P4_contra = ...,
+        p5: _P5_contra = ...,
+        p6: _P6_contra = ...,
+        p7: _P7_contra = ...,
+        /,
+    ) -> _R_co: ...
+
+class _Target8With1Defaults(
+    Protocol[
+        _P1_contra,
+        _P2_contra,
+        _P3_contra,
+        _P4_contra,
+        _P5_contra,
+        _P6_contra,
+        _P7_contra,
+        _P8_contra,
+        _R_co,
+    ]
+):
+    def __call__(
+        self,
+        p1: _P1_contra,
+        p2: _P2_contra,
+        p3: _P3_contra,
+        p4: _P4_contra,
+        p5: _P5_contra,
+        p6: _P6_contra,
+        p7: _P7_contra,
+        p8: _P8_contra = ...,
+        /,
+    ) -> _R_co: ...
+
+class _Target8With2Defaults(
+    Protocol[
+        _P1_contra,
+        _P2_contra,
+        _P3_contra,
+        _P4_contra,
+        _P5_contra,
+        _P6_contra,
+        _P7_contra,
+        _P8_contra,
+        _R_co,
+    ]
+):
+    def __call__(
+        self,
+        p1: _P1_contra,
+        p2: _P2_contra,
+        p3: _P3_contra,
+        p4: _P4_contra,
+        p5: _P5_contra,
+        p6: _P6_contra,
+        p7: _P7_contra = ...,
+        p8: _P8_contra = ...,
+        /,
+    ) -> _R_co: ...
+
+class _Target8With3Defaults(
+    Protocol[
+        _P1_contra,
+        _P2_contra,
+        _P3_contra,
+        _P4_contra,
+        _P5_contra,
+        _P6_contra,
+        _P7_contra,
+        _P8_contra,
+        _R_co,
+    ]
+):
+    def __call__(
+        self,
+        p1: _P1_contra,
+        p2: _P2_contra,
+        p3: _P3_contra,
+        p4: _P4_contra,
+        p5: _P5_contra,
+        p6: _P6_contra = ...,
+        p7: _P7_contra = ...,
+        p8: _P8_contra = ...,
+        /,
+    ) -> _R_co: ...
+
+class _Target8With4Defaults(
+    Protocol[
+        _P1_contra,
+        _P2_contra,
+        _P3_contra,
+        _P4_contra,
+        _P5_contra,
+        _P6_contra,
+        _P7_contra,
+        _P8_contra,
+        _R_co,
+    ]
+):
+    def __call__(
+        self,
+        p1: _P1_contra,
+        p2: _P2_contra,
+        p3: _P3_contra,
+        p4: _P4_contra,
+        p5: _P5_contra = ...,
+        p6: _P6_contra = ...,
+        p7: _P7_contra = ...,
+        p8: _P8_contra = ...,
+        /,
+    ) -> _R_co: ...
+
+class _Target8With5Defaults(
+    Protocol[
+        _P1_contra,
+        _P2_contra,
+        _P3_contra,
+        _P4_contra,
+        _P5_contra,
+        _P6_contra,
+        _P7_contra,
+        _P8_contra,
+        _R_co,
+    ]
+):
+    def __call__(
+        self,
+        p1: _P1_contra,
+        p2: _P2_contra,
+        p3: _P3_contra,
+        p4: _P4_contra = ...,
+        p5: _P5_contra = ...,
+        p6: _P6_contra = ...,
+        p7: _P7_contra = ...,
+        p8: _P8_contra = ...,
+        /,
+    ) -> _R_co: ...
+
+class _Target8With6Defaults(
+    Protocol[
+        _P1_contra,
+        _P2_contra,
+        _P3_contra,
+        _P4_contra,
+        _P5_contra,
+        _P6_contra,
+        _P7_contra,
+        _P8_contra,
+        _R_co,
+    ]
+):
+    def __call__(
+        self,
+        p1: _P1_contra,
+        p2: _P2_contra,
+        p3: _P3_contra = ...,
+        p4: _P4_contra = ...,
+        p5: _P5_contra = ...,
+        p6: _P6_contra = ...,
+        p7: _P7_contra = ...,
+        p8: _P8_contra = ...,
+        /,
+    ) -> _R_co: ...
+
+class _Target8With7Defaults(
+    Protocol[
+        _P1_contra,
+        _P2_contra,
+        _P3_contra,
+        _P4_contra,
+        _P5_contra,
+        _P6_contra,
+        _P7_contra,
+        _P8_contra,
+        _R_co,
+    ]
+):
+    def __call__(
+        self,
+        p1: _P1_contra,
+        p2: _P2_contra = ...,
+        p3: _P3_contra = ...,
+        p4: _P4_contra = ...,
+        p5: _P5_contra = ...,
+        p6: _P6_contra = ...,
+        p7: _P7_contra = ...,
+        p8: _P8_contra = ...,
+        /,
+    ) -> _R_co: ...
+
+class _Target8With8Defaults(
+    Protocol[
+        _P1_contra,
+        _P2_contra,
+        _P3_contra,
+        _P4_contra,
+        _P5_contra,
+        _P6_contra,
+        _P7_contra,
+        _P8_contra,
+        _R_co,
+    ]
+):
+    def __call__(
+        self,
+        p1: _P1_contra = ...,
+        p2: _P2_contra = ...,
+        p3: _P3_contra = ...,
+        p4: _P4_contra = ...,
+        p5: _P5_contra = ...,
+        p6: _P6_contra = ...,
+        p7: _P7_contra = ...,
+        p8: _P8_contra = ...,
+        /,
+    ) -> _R_co: ...
+
 TypeCheckLevel: TypeAlias = Literal["all", "first", "off"]
 
 class Missing:
@@ -93,7 +708,7 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
     __warn_no_upstream_shown: bool
     target: Callable[[*UpstreamT], DownstreamT] | None
     _progress_manager_ref: Incomplete
-    @overload
+    @overload  # type: ignore[performance-limit]
     def __init__(
         self,
         acceptable_time_bias: float = 1.5,
@@ -645,6 +1260,214 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
             _A5 | Missing,
             _A6 | Missing,
             _A7 | Missing,
+            _A8,
+            _R,
+        ],
+        acceptable_time_bias: float = 1.5,
+        target: _Target8With1Defaults[
+            _A1 | Missing,
+            _A2 | Missing,
+            _A3 | Missing,
+            _A4 | Missing,
+            _A5 | Missing,
+            _A6 | Missing,
+            _A7 | Missing,
+            _A8,
+            _R,
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[
+            _A1 | Missing,
+            _A2 | Missing,
+            _A3 | Missing,
+            _A4 | Missing,
+            _A5 | Missing,
+            _A6 | Missing,
+            _A7,
+            _A8,
+            _R,
+        ],
+        acceptable_time_bias: float = 1.5,
+        target: _Target8With2Defaults[
+            _A1 | Missing,
+            _A2 | Missing,
+            _A3 | Missing,
+            _A4 | Missing,
+            _A5 | Missing,
+            _A6 | Missing,
+            _A7,
+            _A8,
+            _R,
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[
+            _A1 | Missing,
+            _A2 | Missing,
+            _A3 | Missing,
+            _A4 | Missing,
+            _A5 | Missing,
+            _A6,
+            _A7,
+            _A8,
+            _R,
+        ],
+        acceptable_time_bias: float = 1.5,
+        target: _Target8With3Defaults[
+            _A1 | Missing,
+            _A2 | Missing,
+            _A3 | Missing,
+            _A4 | Missing,
+            _A5 | Missing,
+            _A6,
+            _A7,
+            _A8,
+            _R,
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[
+            _A1 | Missing,
+            _A2 | Missing,
+            _A3 | Missing,
+            _A4 | Missing,
+            _A5,
+            _A6,
+            _A7,
+            _A8,
+            _R,
+        ],
+        acceptable_time_bias: float = 1.5,
+        target: _Target8With4Defaults[
+            _A1 | Missing,
+            _A2 | Missing,
+            _A3 | Missing,
+            _A4 | Missing,
+            _A5,
+            _A6,
+            _A7,
+            _A8,
+            _R,
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[
+            _A1 | Missing, _A2 | Missing, _A3 | Missing, _A4, _A5, _A6, _A7, _A8, _R
+        ],
+        acceptable_time_bias: float = 1.5,
+        target: _Target8With5Defaults[
+            _A1 | Missing, _A2 | Missing, _A3 | Missing, _A4, _A5, _A6, _A7, _A8, _R
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[_A1 | Missing, _A2 | Missing, _A3, _A4, _A5, _A6, _A7, _A8, _R],
+        acceptable_time_bias: float = 1.5,
+        target: _Target8With6Defaults[
+            _A1 | Missing, _A2 | Missing, _A3, _A4, _A5, _A6, _A7, _A8, _R
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[_A1 | Missing, _A2, _A3, _A4, _A5, _A6, _A7, _A8, _R],
+        acceptable_time_bias: float = 1.5,
+        target: _Target8With7Defaults[
+            _A1 | Missing, _A2, _A3, _A4, _A5, _A6, _A7, _A8, _R
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[_A1, _A2, _A3, _A4, _A5, _A6, _A7, _A8, _R],
+        acceptable_time_bias: float = 1.5,
+        target: _Target8With8Defaults[_A1, _A2, _A3, _A4, _A5, _A6, _A7, _A8, _R] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[
+            _A1 | Missing,
+            _A2 | Missing,
+            _A3 | Missing,
+            _A4 | Missing,
+            _A5 | Missing,
+            _A6 | Missing,
+            _A7 | Missing,
             _R,
         ],
         acceptable_time_bias: float = 1.5,
@@ -660,6 +1483,171 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
             ],
             _R,
         ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[
+            _A1 | Missing,
+            _A2 | Missing,
+            _A3 | Missing,
+            _A4 | Missing,
+            _A5 | Missing,
+            _A6 | Missing,
+            _A7,
+            _R,
+        ],
+        acceptable_time_bias: float = 1.5,
+        target: _Target7With1Defaults[
+            _A1 | Missing,
+            _A2 | Missing,
+            _A3 | Missing,
+            _A4 | Missing,
+            _A5 | Missing,
+            _A6 | Missing,
+            _A7,
+            _R,
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[
+            _A1 | Missing,
+            _A2 | Missing,
+            _A3 | Missing,
+            _A4 | Missing,
+            _A5 | Missing,
+            _A6,
+            _A7,
+            _R,
+        ],
+        acceptable_time_bias: float = 1.5,
+        target: _Target7With2Defaults[
+            _A1 | Missing,
+            _A2 | Missing,
+            _A3 | Missing,
+            _A4 | Missing,
+            _A5 | Missing,
+            _A6,
+            _A7,
+            _R,
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[
+            _A1 | Missing,
+            _A2 | Missing,
+            _A3 | Missing,
+            _A4 | Missing,
+            _A5,
+            _A6,
+            _A7,
+            _R,
+        ],
+        acceptable_time_bias: float = 1.5,
+        target: _Target7With3Defaults[
+            _A1 | Missing,
+            _A2 | Missing,
+            _A3 | Missing,
+            _A4 | Missing,
+            _A5,
+            _A6,
+            _A7,
+            _R,
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[_A1 | Missing, _A2 | Missing, _A3 | Missing, _A4, _A5, _A6, _A7, _R],
+        acceptable_time_bias: float = 1.5,
+        target: _Target7With4Defaults[
+            _A1 | Missing, _A2 | Missing, _A3 | Missing, _A4, _A5, _A6, _A7, _R
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[_A1 | Missing, _A2 | Missing, _A3, _A4, _A5, _A6, _A7, _R],
+        acceptable_time_bias: float = 1.5,
+        target: _Target7With5Defaults[
+            _A1 | Missing, _A2 | Missing, _A3, _A4, _A5, _A6, _A7, _R
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[_A1 | Missing, _A2, _A3, _A4, _A5, _A6, _A7, _R],
+        acceptable_time_bias: float = 1.5,
+        target: _Target7With6Defaults[
+            _A1 | Missing, _A2, _A3, _A4, _A5, _A6, _A7, _R
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[_A1, _A2, _A3, _A4, _A5, _A6, _A7, _R],
+        acceptable_time_bias: float = 1.5,
+        target: _Target7With7Defaults[_A1, _A2, _A3, _A4, _A5, _A6, _A7, _R] = ...,
         args: Iterable[Any] = (),
         kwargs: Mapping[str, Any] | None = None,
         *,
@@ -711,6 +1699,120 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
             _A3 | Missing,
             _A4 | Missing,
             _A5 | Missing,
+            _A6,
+            _R,
+        ],
+        acceptable_time_bias: float = 1.5,
+        target: _Target6With1Defaults[
+            _A1 | Missing,
+            _A2 | Missing,
+            _A3 | Missing,
+            _A4 | Missing,
+            _A5 | Missing,
+            _A6,
+            _R,
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[
+            _A1 | Missing, _A2 | Missing, _A3 | Missing, _A4 | Missing, _A5, _A6, _R
+        ],
+        acceptable_time_bias: float = 1.5,
+        target: _Target6With2Defaults[
+            _A1 | Missing, _A2 | Missing, _A3 | Missing, _A4 | Missing, _A5, _A6, _R
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[_A1 | Missing, _A2 | Missing, _A3 | Missing, _A4, _A5, _A6, _R],
+        acceptable_time_bias: float = 1.5,
+        target: _Target6With3Defaults[
+            _A1 | Missing, _A2 | Missing, _A3 | Missing, _A4, _A5, _A6, _R
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[_A1 | Missing, _A2 | Missing, _A3, _A4, _A5, _A6, _R],
+        acceptable_time_bias: float = 1.5,
+        target: _Target6With4Defaults[
+            _A1 | Missing, _A2 | Missing, _A3, _A4, _A5, _A6, _R
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[_A1 | Missing, _A2, _A3, _A4, _A5, _A6, _R],
+        acceptable_time_bias: float = 1.5,
+        target: _Target6With5Defaults[_A1 | Missing, _A2, _A3, _A4, _A5, _A6, _R] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[_A1, _A2, _A3, _A4, _A5, _A6, _R],
+        acceptable_time_bias: float = 1.5,
+        target: _Target6With6Defaults[_A1, _A2, _A3, _A4, _A5, _A6, _R] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[
+            _A1 | Missing,
+            _A2 | Missing,
+            _A3 | Missing,
+            _A4 | Missing,
+            _A5 | Missing,
             _R,
         ],
         acceptable_time_bias: float = 1.5,
@@ -718,6 +1820,87 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
             [_A1 | Missing, _A2 | Missing, _A3 | Missing, _A4 | Missing, _A5 | Missing],
             _R,
         ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[_A1 | Missing, _A2 | Missing, _A3 | Missing, _A4 | Missing, _A5, _R],
+        acceptable_time_bias: float = 1.5,
+        target: _Target5With1Defaults[
+            _A1 | Missing, _A2 | Missing, _A3 | Missing, _A4 | Missing, _A5, _R
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[_A1 | Missing, _A2 | Missing, _A3 | Missing, _A4, _A5, _R],
+        acceptable_time_bias: float = 1.5,
+        target: _Target5With2Defaults[
+            _A1 | Missing, _A2 | Missing, _A3 | Missing, _A4, _A5, _R
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[_A1 | Missing, _A2 | Missing, _A3, _A4, _A5, _R],
+        acceptable_time_bias: float = 1.5,
+        target: _Target5With3Defaults[
+            _A1 | Missing, _A2 | Missing, _A3, _A4, _A5, _R
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[_A1 | Missing, _A2, _A3, _A4, _A5, _R],
+        acceptable_time_bias: float = 1.5,
+        target: _Target5With4Defaults[_A1 | Missing, _A2, _A3, _A4, _A5, _R] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[_A1, _A2, _A3, _A4, _A5, _R],
+        acceptable_time_bias: float = 1.5,
+        target: _Target5With5Defaults[_A1, _A2, _A3, _A4, _A5, _R] = ...,
         args: Iterable[Any] = (),
         kwargs: Mapping[str, Any] | None = None,
         *,
@@ -747,9 +1930,116 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
     ) -> None: ...
     @overload
     def __init__(
+        self: Node[_A1 | Missing, _A2 | Missing, _A3 | Missing, _A4, _R],
+        acceptable_time_bias: float = 1.5,
+        target: _Target4With1Defaults[
+            _A1 | Missing, _A2 | Missing, _A3 | Missing, _A4, _R
+        ] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[_A1 | Missing, _A2 | Missing, _A3, _A4, _R],
+        acceptable_time_bias: float = 1.5,
+        target: _Target4With2Defaults[_A1 | Missing, _A2 | Missing, _A3, _A4, _R] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[_A1 | Missing, _A2, _A3, _A4, _R],
+        acceptable_time_bias: float = 1.5,
+        target: _Target4With3Defaults[_A1 | Missing, _A2, _A3, _A4, _R] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[_A1, _A2, _A3, _A4, _R],
+        acceptable_time_bias: float = 1.5,
+        target: _Target4With4Defaults[_A1, _A2, _A3, _A4, _R] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
         self: Node[_A1 | Missing, _A2 | Missing, _A3 | Missing, _R],
         acceptable_time_bias: float = 1.5,
         target: Callable[[_A1 | Missing, _A2 | Missing, _A3 | Missing], _R] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[_A1 | Missing, _A2 | Missing, _A3, _R],
+        acceptable_time_bias: float = 1.5,
+        target: _Target3With1Defaults[_A1 | Missing, _A2 | Missing, _A3, _R] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[_A1 | Missing, _A2, _A3, _R],
+        acceptable_time_bias: float = 1.5,
+        target: _Target3With2Defaults[_A1 | Missing, _A2, _A3, _R] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[_A1, _A2, _A3, _R],
+        acceptable_time_bias: float = 1.5,
+        target: _Target3With3Defaults[_A1, _A2, _A3, _R] = ...,
         args: Iterable[Any] = (),
         kwargs: Mapping[str, Any] | None = None,
         *,
@@ -777,9 +2067,54 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
     ) -> None: ...
     @overload
     def __init__(
+        self: Node[_A1 | Missing, _A2, _R],
+        acceptable_time_bias: float = 1.5,
+        target: _Target2With1Defaults[_A1 | Missing, _A2, _R] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[_A1, _A2, _R],
+        acceptable_time_bias: float = 1.5,
+        target: _Target2With2Defaults[_A1, _A2, _R] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
         self: Node[_A1 | Missing, _R],
         acceptable_time_bias: float = 1.5,
         target: Callable[[_A1 | Missing], _R] = ...,
+        args: Iterable[Any] = (),
+        kwargs: Mapping[str, Any] | None = None,
+        *,
+        name: str | None = None,
+        daemon: bool | None = None,
+        progress_manager: ProgressManager | None = None,
+        wait_on_no_upstream: Literal["ignore"],
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
+    ) -> None: ...
+    @overload
+    def __init__(
+        self: Node[_A1, _R],
+        acceptable_time_bias: float = 1.5,
+        target: _Target1With1Defaults[_A1, _R] = ...,
         args: Iterable[Any] = (),
         kwargs: Mapping[str, Any] | None = None,
         *,

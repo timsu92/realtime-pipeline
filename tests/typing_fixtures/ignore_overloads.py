@@ -1,4 +1,4 @@
-"""Under `wait_on_no_upstream="ignore"` every target parameter must accept `Missing`.
+"""Under `wait_on_no_upstream="ignore"` every target parameter without a default must accept `Missing`.
 
 The node's upstream shape is inferred from the target, with `| Missing` kept in
 each slot so the runtime check accepts `MISSING`.
@@ -6,7 +6,7 @@ each slot so the runtime check accepts `MISSING`.
 
 from typing import assert_type
 
-from realtime_pipeline import Missing, Node
+from realtime_pipeline import MISSING, Missing, Node
 
 # Fixed arities.
 
@@ -69,6 +69,72 @@ assert_type(
 Node(target=one_plain, wait_on_no_upstream="ignore")  # pyright: ignore[reportCallIssue, reportArgumentType]
 Node(target=two_second_plain, wait_on_no_upstream="ignore")  # pyright: ignore[reportCallIssue, reportArgumentType]
 Node(target=eight_last_plain, wait_on_no_upstream="ignore")  # pyright: ignore[reportCallIssue, reportArgumentType]
+
+# A parameter with a default receives the default instead of `MISSING`, so it
+# needs no `| Missing`. Parameters without a default still do.
+
+
+def default_last(a: int | Missing, b: str = "b") -> None: ...
+
+
+def defaults_last_two(a: int | Missing, b: int = 1, c: str = "c") -> str: ...
+
+
+def defaults_only(a: int = 1, b: str = "b") -> None: ...
+
+
+def default_accepting_missing(a: int | Missing, b: str | Missing = MISSING) -> None: ...
+
+
+def default_after_plain(a: int, b: str = "b") -> None: ...
+
+
+def default_after_two_plain(a: int | Missing, b: int, c: str = "c") -> None: ...
+
+
+def eight_last_default(
+    a: int | Missing,
+    b: int | Missing,
+    c: int | Missing,
+    d: int | Missing,
+    e: int | Missing,
+    f: int | Missing,
+    g: int | Missing,
+    h: str = "h",
+) -> None: ...
+
+
+assert_type(
+    Node(target=default_last, wait_on_no_upstream="ignore"),
+    Node[int | Missing, str, None],
+)
+assert_type(
+    Node(target=defaults_last_two, wait_on_no_upstream="ignore"),
+    Node[int | Missing, int, str, str],
+)
+assert_type(
+    Node(target=defaults_only, wait_on_no_upstream="ignore"), Node[int, str, None]
+)
+assert_type(
+    Node(target=default_accepting_missing, wait_on_no_upstream="ignore"),
+    Node[int | Missing, str | Missing, None],
+)
+assert_type(
+    Node(target=eight_last_default, wait_on_no_upstream="ignore"),
+    Node[
+        int | Missing,
+        int | Missing,
+        int | Missing,
+        int | Missing,
+        int | Missing,
+        int | Missing,
+        int | Missing,
+        str,
+        None,
+    ],
+)
+Node(target=default_after_plain, wait_on_no_upstream="ignore")  # pyright: ignore[reportCallIssue, reportArgumentType]
+Node(target=default_after_two_plain, wait_on_no_upstream="ignore")  # pyright: ignore[reportCallIssue, reportArgumentType]
 
 # Beyond eight parameters, the first eight are still checked and every type is kept.
 

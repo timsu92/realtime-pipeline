@@ -11,6 +11,7 @@ from typing import (
     Any,
     Generic,
     Literal,
+    NoReturn,
     TypeAlias,
     TypeVar,
     TypeVarTuple,
@@ -380,7 +381,7 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
             )
 
     # Retrieve data from upstream, process it, and clean up outdated data
-    def run(self):
+    def run(self) -> NoReturn:
         if not callable(self.target):
             # Kept as ValueError (not TypeError) so existing `except ValueError`
             # handlers keep working.

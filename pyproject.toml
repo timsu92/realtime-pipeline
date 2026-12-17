@@ -26,11 +26,11 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    "deprecation>=2.1.0",
     "readerwriterlock>=1.0.9",
     "sortedcontainers>=2.4.0",
     "typeguard>=4.4.4",
     "typeshed-client>=2.15.0",
+    "typing-extensions>=4.14.0",
 ]
 
 [project.urls]

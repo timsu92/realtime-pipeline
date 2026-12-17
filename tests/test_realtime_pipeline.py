@@ -41,6 +41,33 @@ class BasicNodeFunctions(unittest.TestCase):
         self.assertNotIn(self.downstream, self.upstream._last_downstream_gots)
         self.assertNotIn(self.upstream, self.downstream._upstreams)
 
+    def test_deprecated_subscribe_warns_with_version_and_replacement(self):
+        downstream = Node(target=simple_processor)
+        with self.assertWarnsRegex(
+            DeprecationWarning, r"0\.3\.0.*`subscribe_to`"
+        ) as caught:
+            self.upstream.subscribe(downstream)  # pyright: ignore[reportDeprecated]
+        self.assertEqual(caught.filename, __file__)
+        self.assertIn(self.upstream, downstream._upstreams)
+
+    def test_deprecated_unsubscribe_warns_with_version_and_replacement(self):
+        with self.assertWarnsRegex(
+            DeprecationWarning, r"0\.3\.0.*`unsubscribe_from`"
+        ) as caught:
+            self.upstream.unsubscribe(self.downstream)  # pyright: ignore[reportDeprecated]
+        self.assertEqual(caught.filename, __file__)
+        self.assertNotIn(self.upstream, self.downstream._upstreams)
+
+    def test_deprecated_methods_document_version_and_replacement(self):
+        self.assertIn(
+            "Deprecated since 0.3.0: use `subscribe_to` instead.",
+            Node.subscribe.__doc__,
+        )
+        self.assertIn(
+            "Deprecated since 0.3.0: use `unsubscribe_from` instead.",
+            Node.unsubscribe.__doc__,
+        )
+
     def test_query_availables_when_data_available(self):
         availables = self.upstream._query_availables(self.downstream, block=False)
         self.assertListEqual(availables, [1.0, 2.0, 3.0])

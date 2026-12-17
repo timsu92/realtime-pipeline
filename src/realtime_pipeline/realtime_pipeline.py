@@ -22,9 +22,9 @@ from typing import (
     final,
 )
 
-from deprecation import deprecated
 from readerwriterlock import rwlock
 from sortedcontainers import SortedDict
+from typing_extensions import deprecated
 
 if TYPE_CHECKING:
     from realtime_pipeline.manager.progress import ProgressManager
@@ -328,9 +328,12 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         """Set the progress manager using weak reference"""
         self._progress_manager_ref = weakref.ref(value) if value else None
 
-    @deprecated(deprecated_in="0.3.0", details="Use `subscribe_to` instead.")
+    @deprecated("subscribe is deprecated as of 0.3.0. Use `subscribe_to` instead.")
     def subscribe(self, subscriber: "Node[*tuple[Any, ...], Any]") -> None:
-        """Downstream node subscribe to this node and receive data from this node."""
+        """Downstream node subscribe to this node and receive data from this node.
+
+        Deprecated since 0.3.0: use `subscribe_to` instead.
+        """
         return subscriber.subscribe_to(self)
 
     def subscribe_to(
@@ -515,9 +518,14 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
             + ")"
         )
 
-    @deprecated(deprecated_in="0.3.0", details="Use `unsubscribe_from` instead.")
+    @deprecated(
+        "unsubscribe is deprecated as of 0.3.0. Use `unsubscribe_from` instead."
+    )
     def unsubscribe(self, subscriber: "Node[*tuple[Any, ...], Any]") -> None:
-        """Downstream node unsubscribe from this node."""
+        """Downstream node unsubscribe from this node.
+
+        Deprecated since 0.3.0: use `unsubscribe_from` instead.
+        """
         return subscriber.unsubscribe_from(self)
 
     def unsubscribe_from(self, upstream_node: "Node[*tuple[Any, ...], Any]") -> None:

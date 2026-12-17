@@ -5198,8 +5198,12 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
     @progress_manager.setter
     def progress_manager(self, value: ProgressManager | None) -> None:
         """Set the progress manager using weak reference"""
+    @deprecated("subscribe is deprecated as of 0.3.0. Use `subscribe_to` instead.")
     def subscribe(self, subscriber: Node[*tuple[Any, ...], Any]) -> None:
-        """Downstream node subscribe to this node and receive data from this node."""
+        """Downstream node subscribe to this node and receive data from this node.
+
+        Deprecated since 0.3.0: use `subscribe_to` instead.
+        """
     def subscribe_to(
         self, upstream_node: Node[*tuple[Any, ...], Any], position: int | None = None
     ) -> None:
@@ -5282,8 +5286,14 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
     def _describe_upstreams(
         upstreams: Sequence[Node[*tuple[Any, ...], Any] | None],
     ) -> str: ...
+    @deprecated(
+        "unsubscribe is deprecated as of 0.3.0. Use `unsubscribe_from` instead."
+    )
     def unsubscribe(self, subscriber: Node[*tuple[Any, ...], Any]) -> None:
-        """Downstream node unsubscribe from this node."""
+        """Downstream node unsubscribe from this node.
+
+        Deprecated since 0.3.0: use `unsubscribe_from` instead.
+        """
     def unsubscribe_from(self, upstream_node: Node[*tuple[Any, ...], Any]) -> None:
         """Unsubscribes this node from a upstream_node
 

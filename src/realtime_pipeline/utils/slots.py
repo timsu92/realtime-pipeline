@@ -4,22 +4,21 @@ import functools
 import inspect
 import sys
 import typing
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from types import FunctionType, GenericAlias, MethodType, NoneType
+from types import FunctionType, MethodType, NoneType
 from typing import (
     Annotated,
     Any,
     Final,
     TypeVar,
     TypeVarTuple,
-    Unpack,
     get_args,
     get_origin,
 )
 
 from realtime_pipeline.utils.typings import is_type_compatible
-
+from realtime_pipeline.utils.unpacked_tuples import items_shape
 
 _E = TypeVar("_E")
 
@@ -200,51 +199,20 @@ UNTYPED: Final = SlotLayout(variadic=UNKNOWN)
 
 
 def layout_from_type_args(args: tuple[object, ...]) -> SlotLayout:
-    """The layout described by the upstream part of `Node[...]`'s parameters."""
-    leading: list[object] = []
-    trailing: list[object] = []
-    variadic: object | None = None
-    for kind, tp in _flatten(args):
-        if kind == "variadic":
-            if variadic is not None:
-                raise TypeError("Node declares more than one variadic upstream part")
-            variadic = tp
-        else:
-            (leading if variadic is None else trailing).append(_normalize(tp))
-    return SlotLayout(tuple(leading), variadic, tuple(trailing))
+    """The layout described by the upstream part of `Node[...]`'s parameters.
 
-
-def _flatten(args: tuple[object, ...]) -> Iterator[tuple[str, object]]:
-    """Yields `("fixed", type)` and `("variadic", element type)`, expanding unpacked tuples."""
-    for arg in args:
-        unpacked = _unpacked(arg)
-        if unpacked is None:
-            yield "fixed", arg
-        elif isinstance(unpacked, TypeVarTuple):
-            yield "variadic", UNKNOWN
-        elif get_origin(unpacked) is tuple:
-            items = get_args(unpacked)
-            if len(items) == 2 and items[1] is Ellipsis:
-                yield "variadic", _normalize(items[0])
-            else:
-                yield from _flatten(items)
-        else:
-            yield "variadic", UNKNOWN
-
-
-def _unpacked(arg: object) -> object | None:
-    """`X` if `arg` is `*X` or `Unpack[X]`, else `None`."""
-    if get_origin(arg) is Unpack:
-        inner: object = get_args(arg)[0]
-        return inner
-    if getattr(arg, "__unpacked__", False):
-        # `*tuple[...]` is the plain generic alias `tuple[...]` marked as unpacked.
-        return GenericAlias(tuple, get_args(arg))
-    return None
-
-
-def is_unpacked(arg: object) -> bool:
-    return _unpacked(arg) is not None
+    Unpacked tuples are spliced in, and an unpacked `TypeVarTuple` left unsolved
+    is a variadic part of `UNKNOWN` type.
+    """
+    try:
+        shape = items_shape(args, unknown=UNKNOWN)
+    except TypeError:
+        raise TypeError("Node declares more than one variadic upstream part") from None
+    return SlotLayout(
+        tuple(_normalize(tp) for tp in shape.prefix),
+        None if shape.unbounded is None else _normalize(shape.unbounded[0]),
+        tuple(_normalize(tp) for tp in shape.suffix),
+    )
 
 
 def _normalize(tp: object) -> object:

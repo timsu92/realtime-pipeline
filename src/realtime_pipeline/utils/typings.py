@@ -2,7 +2,6 @@ import inspect
 import threading
 from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
-from dataclasses import dataclass
 from types import FunctionType, GenericAlias, NoneType, UnionType
 from typing import (
     Annotated,
@@ -15,7 +14,6 @@ from typing import (
     TypeGuard,
     TypeVar,
     Union,
-    Unpack,
     cast,
     get_args,
     get_origin,
@@ -26,6 +24,7 @@ from typing_extensions import get_protocol_members
 
 from .ndarray_types import ndarray_parts
 from .typeshed_bases import GenericBases, typeshed_generic_bases
+from .unpacked_tuples import TupleShape, tuple_shape
 
 
 def _is_union_origin(origin: object) -> bool:
@@ -350,6 +349,14 @@ def _normalize(tp: object) -> object:
     return NoneType if tp is None else tp
 
 
+_UNCHECKED = TypeVar("_UNCHECKED")
+"""Stands for an item type that is not declared, such as an ndarray's missing dtype.
+
+An unbound `TypeVar`, so a wildcard on the downstream side and unchecked on the
+upstream side. Not the slot module's `UNKNOWN`, which is never compared at all.
+"""
+
+
 def _issubclass(cls: type, base: type) -> bool:
     """`issubclass`, but by the MRO where it raises, as for a non-runtime protocol."""
     try:
@@ -366,9 +373,6 @@ def _type_var_bound(type_var: TypeVar) -> object | None:
     if type_var.__constraints__:
         return Union[type_var.__constraints__]  # noqa: UP007
     return type_var.__bound__
-
-
-_UNKNOWN_SCALAR = TypeVar("_UNKNOWN_SCALAR")
 
 
 def _ndarray_compatible(
@@ -389,8 +393,8 @@ def _ndarray_compatible(
     if not issubclass(sub_cls, sup_cls):
         return False
     return _compatible(
-        _UNKNOWN_SCALAR if sub_scalar is None else sub_scalar,
-        _UNKNOWN_SCALAR if sup_scalar is None else sup_scalar,
+        _UNCHECKED if sub_scalar is None else sub_scalar,
+        _UNCHECKED if sup_scalar is None else sup_scalar,
         upstream_is_sub,
         promote=False,
     )
@@ -486,62 +490,6 @@ def _is_gradual_params(params: object) -> bool:
     )
 
 
-@dataclass(frozen=True)
-class _TupleShape:
-    """A tuple type as fixed leading items, an optional unbounded part, fixed trailing items."""
-
-    prefix: tuple[object, ...]
-    unbounded: tuple[object] | None  # (item type,) of the unbounded part
-    suffix: tuple[object, ...]
-
-    @property
-    def fixed_count(self) -> int:
-        return len(self.prefix) + len(self.suffix)
-
-    @property
-    def entries(self) -> tuple[object, ...]:
-        """The item types in order, the unbounded part counting as one entry."""
-        return self.prefix + (self.unbounded or ()) + self.suffix
-
-
-def _tuple_shape(tuple_type: object) -> _TupleShape:
-    prefix: list[object] = []
-    unbounded: tuple[object] | None = None
-    suffix: list[object] = []
-
-    def add(args: tuple[object, ...]) -> None:
-        nonlocal unbounded
-        if len(args) == 2 and args[1] is Ellipsis:
-            unbounded = (args[0],)
-            return
-        for arg in args:
-            inner = _unpacked_inner(arg)
-            if inner is None:
-                (prefix if unbounded is None else suffix).append(arg)
-            elif get_origin(inner) is tuple:
-                add(get_args(inner))
-            else:
-                # An unpacked TypeVarTuple: unknown items, like an upstream TypeVar.
-                unbounded = (_UNKNOWN,)
-
-    add(get_args(tuple_type))
-    return _TupleShape(tuple(prefix), unbounded, tuple(suffix))
-
-
-_UNKNOWN = TypeVar("_UNKNOWN")
-
-
-def _unpacked_inner(arg: object) -> object | None:
-    """What ``*X`` or ``Unpack[X]`` unpacks (``X``), or ``None`` if ``arg`` is not unpacked."""
-    if get_origin(arg) is Unpack:
-        inner: object = get_args(arg)[0]
-        return inner
-    if getattr(arg, "__unpacked__", False):
-        # ``*tuple[...]`` is the tuple alias itself with ``__unpacked__`` set.
-        return GenericAlias(tuple, get_args(arg))
-    return None
-
-
 def _tuple_compatible(
     sub: object, sup: object, upstream_is_sub: bool, promote: bool
 ) -> bool:
@@ -556,7 +504,7 @@ def _tuple_compatible(
     although ``(1,)`` does not end in a ``str``. Against any other class, such
     as ``Sequence``, the tuple counts as the union of its item types.
     """
-    sub_shape = _tuple_shape(sub)
+    sub_shape = tuple_shape(get_args(sub), unknown=_UNCHECKED)
     if get_origin(sup) is not tuple:
         if not _compatible(tuple, sup, upstream_is_sub, promote):
             return False
@@ -574,7 +522,7 @@ def _tuple_compatible(
                 return False
         return True
 
-    sup_shape = _tuple_shape(sup)
+    sup_shape = tuple_shape(get_args(sup), unknown=_UNCHECKED)
     if sub_shape.unbounded is None:
         return _fixed_items_compatible(
             sub_shape.prefix, sup_shape, upstream_is_sub, promote
@@ -596,7 +544,7 @@ def _tuple_compatible(
 
 
 def _fixed_items_compatible(
-    items: tuple[object, ...], sup: _TupleShape, upstream_is_sub: bool, promote: bool
+    items: tuple[object, ...], sup: TupleShape, upstream_is_sub: bool, promote: bool
 ) -> bool:
     """Whether a tuple of exactly ``items`` fits the tuple shape ``sup``."""
     if sup.unbounded is None:
@@ -653,7 +601,7 @@ def _tuple_subclass_as_tuple(sub: object, sup: object) -> object | None:
             else {}
         )
         items = tuple(
-            _substitute(hints.get(field, _UNKNOWN), mapping)
+            _substitute(hints.get(field, _UNCHECKED), mapping)
             for field in cast("tuple[str, ...]", fields)
         )
     else:

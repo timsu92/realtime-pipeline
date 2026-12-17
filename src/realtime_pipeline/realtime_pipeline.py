@@ -38,7 +38,6 @@ from realtime_pipeline.utils.slots import (
     AssignedSlot,
     SlotLayout,
     check_target_parameters,
-    is_unpacked,
     layout_from_signature,
     layout_from_type_args,
     merge_layouts,
@@ -46,6 +45,7 @@ from realtime_pipeline.utils.slots import (
     positional_defaults,
 )
 from realtime_pipeline.utils.typings import is_type_compatible
+from realtime_pipeline.utils.unpacked_tuples import is_unpacked
 
 __all__ = ["MISSING", "Missing", "Node", "TypeCheckLevel"]
 

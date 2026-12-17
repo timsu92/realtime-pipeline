@@ -14,8 +14,8 @@ functions at every level.
 """
 
 import threading
-from types import GenericAlias, UnionType
-from typing import Any, Union, Unpack, cast, get_args, get_origin
+from types import UnionType
+from typing import Any, Union, cast, get_args, get_origin
 
 from typeguard import (
     TypeCheckerCallable,
@@ -26,6 +26,7 @@ from typeguard import (
 )
 
 from .ndarray_types import is_ndarray_class, ndarray_parts
+from .unpacked_tuples import is_unpacked, tuple_shape
 
 _registered = False
 _register_lock = threading.Lock()
@@ -55,47 +56,9 @@ def register_checkers() -> None:
 def _lookup_unpacked_tuple(
     origin_type: Any, args: tuple[Any, ...], extras: tuple[Any, ...]
 ) -> TypeCheckerCallable | None:
-    if origin_type is tuple and any(_unpacked_inner(arg) is not None for arg in args):
+    if origin_type is tuple and any(is_unpacked(arg) for arg in args):
         return _check_unpacked_tuple
     return None
-
-
-def _unpacked_inner(arg: Any) -> Any | None:
-    """What `*X` or `Unpack[X]` unpacks (`X`), or `None` if `arg` is not unpacked."""
-    if get_origin(arg) is Unpack:
-        return get_args(arg)[0]
-    if getattr(arg, "__unpacked__", False):
-        # `*tuple[...]` is the tuple alias itself with `__unpacked__` set.
-        return GenericAlias(tuple, get_args(arg))
-    return None
-
-
-class _TupleShape:
-    """A tuple type as fixed leading items, an optional unbounded part, fixed trailing items."""
-
-    def __init__(self) -> None:
-        self.prefix: list[Any] = []
-        self.unbounded: tuple[Any] | None = None  # (element type,) when present
-        self.suffix: list[Any] = []
-
-    def add_fixed(self, item: Any) -> None:
-        (self.prefix if self.unbounded is None else self.suffix).append(item)
-
-    def add_args(self, args: tuple[Any, ...]) -> None:
-        if args == ((),):  # `tuple[()]`, see typeguard's compatibility hack
-            return
-        if len(args) == 2 and args[1] is Ellipsis:
-            self.unbounded = (args[0],)
-            return
-        for arg in args:
-            inner = _unpacked_inner(arg)
-            if inner is None:
-                self.add_fixed(arg)
-            elif get_origin(inner) is tuple:
-                self.add_args(get_args(inner) or ((),))
-            else:
-                # An unpacked TypeVarTuple: any number of items of any type.
-                self.unbounded = (Any,)
 
 
 def _check_unpacked_tuple(
@@ -104,9 +67,9 @@ def _check_unpacked_tuple(
     if not isinstance(value, tuple):
         raise TypeCheckError("is not a tuple")
     items = cast(tuple[Any, ...], value)
-    shape = _TupleShape()
-    shape.add_args(args)
-    fixed_count = len(shape.prefix) + len(shape.suffix)
+    # The items of an unpacked TypeVarTuple may be anything, and are not checked.
+    shape = tuple_shape(args, unknown=Any)
+    fixed_count = shape.fixed_count
     if shape.unbounded is None:
         if len(items) != fixed_count:
             raise TypeCheckError(

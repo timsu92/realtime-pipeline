@@ -57,6 +57,7 @@ dev = [
     "vermin>=1.6.0",
     "sortedcontainers-stubs>=2.4.3",
     "realtime-pipeline[progress]",
+    "pyright>=1.1.414",
 ]
 
 [tool.commitizen]
@@ -66,3 +67,11 @@ version_scheme = "pep440"
 version_provider = "uv"
 update_changelog_on_bump = true
 major_version_zero = true
+
+[tool.pyright]
+include = ["tests/typing_fixtures"]
+pythonVersion = "3.11"
+typeCheckingMode = "strict"
+executionEnvironments = [
+    { root = "tests/typing_fixtures", reportUnnecessaryTypeIgnoreComment = "error", reportDeprecated = "error" },
+]

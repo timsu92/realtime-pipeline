@@ -1,0 +1,206 @@
+"""`wait_on_no_upstream="ignore"` passes `MISSING` for every empty slot."""
+
+import time
+import unittest
+from typing import Any
+
+import realtime_pipeline
+from realtime_pipeline import MISSING, Missing, Node
+from tests.test_slot_assignment import Recorder, Run, received, src
+
+
+class TestSentinel(unittest.TestCase):
+    def test_exported_from_the_package_root(self):
+        self.assertIn("Missing", realtime_pipeline.__all__)
+        self.assertIn("MISSING", realtime_pipeline.__all__)
+        self.assertIsInstance(MISSING, Missing)
+
+    def test_is_not_none(self):
+        self.assertIsNot(MISSING, None)
+        self.assertNotEqual(MISSING, None)
+        self.assertEqual(repr(MISSING), "MISSING")
+
+    def test_is_a_singleton(self):
+        self.assertIs(Missing(), MISSING)
+
+
+def first_call(node: Node[*tuple[Any, ...], Any], recorder: Recorder) -> Any:
+    """Runs a node without upstreams and returns the first arguments its target got."""
+    with Run(node) as run:
+        recorder.called.wait(2.0)
+    if run.errors:
+        raise run.errors[0]
+    return recorder.calls[0]
+
+
+class TestAllSlotsEmpty(unittest.TestCase):
+    def test_every_slot_receives_missing_at_the_current_time(self):
+        recorder = Recorder()
+        stamps: list[float] = []
+        node = Node(target=recorder.fixed(2), wait_on_no_upstream="ignore")
+        original = node._after_target  # pyright: ignore[reportPrivateUsage]
+
+        def after(result: Any, timestamp: float) -> None:
+            stamps.append(timestamp)
+            original(result, timestamp)
+
+        node._after_target = after  # pyright: ignore[reportPrivateUsage]
+        before = time.time()
+        self.assertEqual(first_call(node, recorder), (MISSING, MISSING))
+        time.sleep(0.05)
+        self.assertGreaterEqual(stamps[0], before)
+        self.assertLessEqual(stamps[0], time.time())
+
+    def test_typed_slots_receive_missing(self):
+        recorder = Recorder()
+        node = Node[int | Missing, str | Missing, None](
+            target=recorder.fixed(2), wait_on_no_upstream="ignore"
+        )
+        self.assertEqual(first_call(node, recorder), (MISSING, MISSING))
+
+    def test_variadic_part_receives_nothing(self):
+        recorder = Recorder()
+        node = Node[int | Missing, *tuple[str, ...], None](
+            target=recorder, wait_on_no_upstream="ignore"
+        )
+        self.assertEqual(first_call(node, recorder), (MISSING,))
+
+    def test_node_without_slots_is_called_without_arguments(self):
+        recorder = Recorder()
+        node = Node[None](target=lambda: recorder(), wait_on_no_upstream="ignore")
+        self.assertEqual(first_call(node, recorder), ())
+
+
+class TestSomeSlotsEmpty(unittest.TestCase):
+    def test_unreached_fixed_slots_receive_missing(self):
+        recorder = Recorder()
+        node = Node[int | Missing, str | Missing, None](
+            target=recorder.fixed(2), wait_on_no_upstream="ignore"
+        )
+        node.subscribe_to(src(int, 1))
+        self.assertEqual(received(node, recorder), (1, MISSING))
+
+    def test_hole_receives_missing_in_its_position(self):
+        recorder = Recorder()
+        node = Node[int | Missing, str | Missing, None](
+            target=recorder.fixed(2), wait_on_no_upstream="ignore"
+        )
+        first = src(int, 1)
+        node.subscribe_to(first)
+        node.subscribe_to(src(str, "a"))
+        node.unsubscribe_from(first)
+        self.assertEqual(received(node, recorder), (MISSING, "a"))
+
+    def test_worked_example_fixed_slots(self):
+        """The spec's `Node[int, *tuple[str, ...], str, int, None]`, before the variadic part grows."""
+        steps = [
+            ([(int, 1)], (1, MISSING, MISSING)),
+            ([(int, 1), (str, "a")], (1, "a", MISSING)),
+        ]
+        for upstreams, expected in steps:
+            with self.subTest(upstreams=upstreams):
+                recorder = Recorder()
+                node = Node[
+                    int | Missing,
+                    *tuple[str | Missing, ...],
+                    str | Missing,
+                    int | Missing,
+                    None,
+                ](
+                    # pyright rejects trailing fixed slots fed by `*args` (see #106 notes)
+                    target=recorder,  # pyright: ignore[reportArgumentType]
+                    wait_on_no_upstream="ignore",
+                )
+                for tp, value in upstreams:
+                    node.subscribe_to(src(tp, value))
+                self.assertEqual(received(node, recorder), expected)
+
+    def test_upstream_producing_none_is_not_missing(self):
+        recorder = Recorder()
+        node = Node[None | Missing, None | Missing, None](
+            target=recorder.fixed(2), wait_on_no_upstream="ignore"
+        )
+        node.subscribe_to(src(type(None), None))
+        self.assertEqual(received(node, recorder), (None, MISSING))
+
+    def test_time_alignment_runs_among_present_upstreams_only(self):
+        recorder = Recorder()
+        node = Node[int | Missing, int | Missing, None](
+            target=recorder.fixed(2),
+            wait_on_no_upstream="ignore",
+            acceptable_time_bias=0.001,
+        )
+        node.subscribe_to(src(int, 1))
+        self.assertEqual(received(node, recorder), (1, MISSING))
+
+
+class TestRuntimeCheck(unittest.TestCase):
+    def run_until_called_or_failed(
+        self, node: Node[*tuple[Any, ...], Any], recorder: Recorder
+    ) -> list[BaseException]:
+        with Run(node) as run:
+            deadline = time.monotonic() + 2.0
+            while time.monotonic() < deadline and not (recorder.calls or run.errors):
+                time.sleep(0.01)
+        return run.errors
+
+    def test_plain_slot_rejects_missing(self):
+        recorder = Recorder()
+        node = Node[int, None](target=recorder.fixed(1), wait_on_no_upstream="ignore")
+        errors = self.run_until_called_or_failed(node, recorder)
+        self.assertEqual(recorder.calls, [])
+        self.assertIsInstance(errors[0], TypeError)
+
+    def test_missing_annotation_accepts_missing(self):
+        recorder = Recorder()
+        node = Node[int | Missing, None](
+            target=recorder.fixed(1), wait_on_no_upstream="ignore"
+        )
+        self.assertEqual(self.run_until_called_or_failed(node, recorder), [])
+        self.assertEqual(recorder.calls[0], (MISSING,))
+
+    def test_unknown_slot_accepts_missing(self):
+        recorder = Recorder()
+        node = Node(target=recorder.fixed(1), wait_on_no_upstream="ignore")
+        self.assertEqual(self.run_until_called_or_failed(node, recorder), [])
+        self.assertEqual(recorder.calls[0], (MISSING,))
+
+    def test_annotation_from_the_target_signature(self):
+        recorder = Recorder()
+
+        def target(a: int | Missing) -> None:
+            recorder(a)
+
+        node = Node(target=target, wait_on_no_upstream="ignore")
+        self.assertEqual(self.run_until_called_or_failed(node, recorder), [])
+        self.assertEqual(recorder.calls[0], (MISSING,))
+
+
+class TestOtherPoliciesNeverPassMissing(unittest.TestCase):
+    def test_waiting_policies_wait_for_the_missing_slot(self):
+        for policy in (True, "warn_once", "warn_always"):
+            with self.subTest(policy=policy):
+                recorder = Recorder()
+                node = Node[int | Missing, str | Missing, None](
+                    target=recorder.fixed(2), wait_on_no_upstream=policy
+                )
+                upstream = src(int, 1)
+                node.subscribe_to(upstream)
+                with Run(node, upstream):
+                    called = recorder.called.wait(0.3)
+                self.assertFalse(called)
+
+    def test_error_raises_value_error(self):
+        recorder = Recorder()
+        node = Node[int | Missing, str | Missing, None](
+            target=recorder.fixed(2), wait_on_no_upstream="error"
+        )
+        node.subscribe_to(src(int, 1))
+        with Run(node) as run:
+            run.failed.wait(2.0)
+        self.assertEqual(recorder.calls, [])
+        self.assertIsInstance(run.errors[0], ValueError)
+
+
+if __name__ == "__main__":
+    unittest.main()

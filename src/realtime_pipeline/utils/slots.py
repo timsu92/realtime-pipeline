@@ -100,6 +100,15 @@ class SlotLayout:
                 return tuple(slots)
         return None
 
+    def unreached(self, assigned: Sequence["AssignedSlot"]) -> tuple[object, ...]:
+        """Types of the fixed slots after the ones `assigned` (from `assign`) covers.
+
+        Fixed slots are filled in order, leading then trailing, so the assigned
+        ones are a prefix of them and the rest are the unreached ones.
+        """
+        filled = sum(slot.fixed for slot in assigned)
+        return (*self.leading, *self.trailing)[filled:]
+
 
 class _Hole:
     """Type of `HOLE`."""

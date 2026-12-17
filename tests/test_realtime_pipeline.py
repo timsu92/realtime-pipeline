@@ -4,7 +4,7 @@ import time
 import unittest
 from random import randint
 
-from realtime_pipeline import Node
+from realtime_pipeline import MISSING, Missing, Node
 
 
 def simple_processor(*data):
@@ -378,7 +378,7 @@ class TestNodeIncorrectConnection(unittest.TestCase):
         """Test behavior when there are no upstream nodes and no type hint and ignore"""
         node = Node(target=lambda x: x, wait_on_no_upstream="ignore")
         datas, ts = node._before_target()
-        self.assertEqual(datas, ())
+        self.assertEqual(datas, (MISSING,))
         self.assertIsInstance(ts, float)
 
     def test_no_upstream_no_type_hint_error(self):
@@ -406,9 +406,11 @@ class TestNodeIncorrectConnection(unittest.TestCase):
 
     def test_no_upstream_with_type_hint_ignore(self):
         """Test behavior when there are no upstream nodes but with type hint and ignore"""
-        node = Node[int, int](target=lambda x: x, wait_on_no_upstream="ignore")
+        node = Node[int | Missing, int](
+            target=lambda x: x, wait_on_no_upstream="ignore"
+        )
         datas, ts = node._before_target()
-        self.assertEqual(datas, ())
+        self.assertEqual(datas, (MISSING,))
         self.assertIsInstance(ts, float)
 
     def test_no_upstream_with_type_hint_error(self):
@@ -442,13 +444,13 @@ class TestNodeIncorrectConnection(unittest.TestCase):
     def test_with_upstream_with_type_hint_ignore(self):
         """Test behavior when there are insufficient upstream nodes and ignore"""
         upstream = Node(target=lambda _: 123)
-        downstream = Node[int, int, int](
+        downstream = Node[int, int | Missing, int](
             target=lambda x, y: x, wait_on_no_upstream="ignore"
         )
         downstream.subscribe_to(upstream)
         upstream._after_target(123, 0)
         datas, ts = downstream._before_target()
-        self.assertEqual(datas, (123,))
+        self.assertEqual(datas, (123, MISSING))
         self.assertEqual(ts, 0)
 
     def test_with_upstream_with_type_hint_error(self):

@@ -15,6 +15,7 @@ from typing import (
     Generic,
     Literal,
     NoReturn,
+    Self,
     TypeAlias,
     TypeVar,
     TypeVarTuple,
@@ -44,7 +45,7 @@ from realtime_pipeline.utils.slots import (
 )
 from realtime_pipeline.utils.typings import is_type_compatible
 
-__all__ = ["Node", "TypeCheckLevel"]
+__all__ = ["MISSING", "Missing", "Node", "TypeCheckLevel"]
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +61,32 @@ TypeCheckLevel: TypeAlias = Literal["all", "first", "off"]
 - "first": check only the first item of collections at runtime, and check types at subscribe time
 - "off": no type checking, neither at subscribe time nor at runtime
 """
+
+
+class Missing:
+    """Type of `MISSING`, the placeholder for an upstream that is not there.
+
+    With `wait_on_no_upstream="ignore"`, a node passes `MISSING` to its target in
+    place of every empty slot. Annotate a parameter `X | Missing` to accept it.
+    There is only one instance: compare with `is MISSING`.
+    """
+
+    _instance: "Missing | None" = None
+
+    def __new__(cls) -> Self:
+        if not isinstance(cls._instance, cls):
+            cls._instance = super().__new__(cls)
+        return cls._instance
+
+    def __repr__(self) -> str:
+        return "MISSING"
+
+    def __reduce__(self) -> str:
+        return "MISSING"
+
+
+MISSING: typing.Final[Missing] = Missing()
+"""Passed under `wait_on_no_upstream="ignore"` for every slot no upstream feeds."""
 
 _TYPE_CHECK_LEVELS: tuple[TypeCheckLevel, ...] = ("all", "first", "off")
 _COLLECTION_CHECK_STRATEGIES: dict[TypeCheckLevel, CollectionCheckStrategy] = {
@@ -168,8 +195,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
                 - True: Block and wait indefinitely for upstream data.
                 - "warn_once": Log a warning once, then wait for upstream data.
                 - "warn_always": Log a warning each time and wait for upstream data.
-                - "ignore": Do not wait; proceed immediately (node will receive empty input and use the current time).
+                - "ignore": Do not wait; proceed immediately. The target still receives one argument per slot: every empty slot (a hole, or a fixed slot no upstream reaches) receives `MISSING`, and the upstreams present are time-aligned among themselves. With every slot empty, the target receives only `MISSING` at the current time; a node without slots is called with no arguments. Annotate typed parameters `X | Missing` so the runtime check accepts `MISSING`.
                 - "error": Raise a ValueError immediately if required upstream nodes or data are missing.
+                Holes and fixed slots no upstream reaches count as missing upstreams; only "ignore" ever passes `MISSING`.
                 Notes:
                 - Passing None currently triggers a deprecation warning; callers should set this explicitly.
                 - Use the most appropriate policy for your pipeline semantics (e.g. "ignore" for best-effort or "error" for strict guarantees).
@@ -529,12 +557,13 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
     ) -> tuple[
         tuple[*UpstreamT],
         Timestamp,
-        "tuple[tuple[Node[*tuple[Any, ...], Any], object], ...]",
+        "tuple[tuple[Node[*tuple[Any, ...], Any] | None, object], ...]",
     ]:
         """Waits for time-aligned data from the upstreams.
 
         Returns the data, its timestamp, and for each datum the upstream it came
-        from and the type of the slot it feeds.
+        from (`None` for `MISSING`) and the type of the slot it feeds. Under
+        `"ignore"`, every empty slot receives `MISSING`.
         """
         while True:
             # Cleared before reading the wiring, so a change made after it is not missed.
@@ -560,9 +589,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
                     raise ValueError(msg)
                 elif self.wait_on_no_upstream == "ignore":
                     if not present:
-                        # No data available, return empty data with current timestamp
-                        return ((), time.time(), ())
-                    # Otherwise proceed with the upstreams present
+                        # Nothing to align: every slot is empty, at the current time
+                        return self._fill_slots(upstreams, slots, (), time.time())
+                    # Otherwise align the upstreams present and fill the rest with MISSING
                 else:
                     if (
                         self.wait_on_no_upstream == "warn_once"
@@ -599,18 +628,41 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
                 continue
 
             # Time alignment successful, retrieve data
-            datas = tuple(
+            datas = [
                 up._give_data(avai[idx], self)
                 for (up, _), avai, idx in zip(present, availables, nearest_index)
-            )
-            feeds = tuple((up, slot.type) for up, slot in present)
-            return typing.cast("tuple[*UpstreamT]", datas), min_of_latests, feeds
+            ]
+            return self._fill_slots(upstreams, slots, datas, min_of_latests)
+
+    def _fill_slots(
+        self,
+        upstreams: "Sequence[Node[*tuple[Any, ...], Any] | None]",
+        slots: Sequence[AssignedSlot],
+        datas: Sequence[object],
+        timestamp: Timestamp,
+    ) -> tuple[
+        tuple[*UpstreamT],
+        Timestamp,
+        "tuple[tuple[Node[*tuple[Any, ...], Any] | None, object], ...]",
+    ]:
+        """Puts the data of the present upstreams, in order, into one argument per
+        slot, with `MISSING` for holes and for fixed slots no upstream reaches."""
+        received = iter(datas)
+        args: list[object] = []
+        feeds: list[tuple[Node[*tuple[Any, ...], Any] | None, object]] = []
+        for up, slot in zip(upstreams, slots, strict=True):
+            args.append(MISSING if up is None else next(received))
+            feeds.append((up, slot.type))
+        for slot_type in self._upstream_slots.unreached(slots):
+            args.append(MISSING)
+            feeds.append((None, slot_type))
+        return typing.cast("tuple[*UpstreamT]", tuple(args)), timestamp, tuple(feeds)
 
     def _check_data_matches_expected_upstream(
         self,
         data: tuple[*UpstreamT],
         level: TypeCheckLevel,
-        feeds: "tuple[tuple[Node[*tuple[Any, ...], Any], object], ...]",
+        feeds: "tuple[tuple[Node[*tuple[Any, ...], Any] | None, object], ...]",
     ) -> None:
         """
         Runtime check that the received data matches the types of the slots it feeds.
@@ -626,8 +678,13 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
                     collection_check_strategy=_COLLECTION_CHECK_STRATEGIES[level],
                 )
             except TypeCheckError as e:
+                source = (
+                    "a missing upstream (annotate the slot `X | Missing` to accept MISSING)"
+                    if upstream is None
+                    else f"upstream {upstream}"
+                )
                 raise TypeError(
-                    f"Node {self} received data of type {type(datum)} from upstream {upstream},\n"
+                    f"Node {self} received data of type {type(datum)} from {source},\n"
                     f"but expected type {expected_type}.\n"
                     f"Type check failed: {e}"
                 ) from e

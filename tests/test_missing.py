@@ -7,7 +7,7 @@ from typing import Any, NoReturn
 
 import realtime_pipeline
 from realtime_pipeline import MISSING, Missing, Node
-from tests.harness import Recorder, Run, received, source
+from tests.harness import Recorder, Run, received, silent, source
 
 
 class TestSentinel(unittest.TestCase):
@@ -141,18 +141,6 @@ class TestSomeSlotsEmpty(unittest.TestCase):
         self.assertEqual(received(node, recorder), (1, MISSING))
 
 
-_NEVER = threading.Event()
-
-
-def silent(output_type: Any) -> Node[*tuple[Any, ...], Any]:
-    """A source subscribed like any other that never produces data."""
-
-    def never() -> Any:
-        _NEVER.wait()
-
-    return Node[output_type](target=never, wait_on_no_upstream="ignore", daemon=True)
-
-
 class TestSilentUpstreams(unittest.TestCase):
     """Under "ignore", an upstream that has not produced data yet does not block the rest."""
 
@@ -219,6 +207,35 @@ class TestSilentUpstreams(unittest.TestCase):
             recorder.called.wait(2.0)
         self.assertEqual(run.errors, [])
         self.assertEqual(recorder.calls[0], (1, "a"))
+
+    def test_waiting_node_wakes_when_an_upstream_with_data_subscribes(self):
+        recorder = Recorder()
+        node = Node[int | Missing, int | Missing, None](
+            target=recorder.fixed(2), wait_on_no_upstream="ignore"
+        )
+        quiet, producing = silent(int), source(int, 2)
+        node.subscribe_to(quiet)
+        with Run(quiet, node) as run:
+            time.sleep(0.1)  # Every upstream is silent, so the node waits.
+            run.start_producing(producing)
+            node.subscribe_to(producing)
+            recorder.called.wait(2.0)
+        self.assertEqual(run.errors, [])
+        self.assertEqual(recorder.calls[:1], [(MISSING, 2)])
+
+    def test_waiting_node_wakes_when_its_silent_upstream_unsubscribes(self):
+        recorder = Recorder()
+        node = Node[int | Missing, None](
+            target=recorder.fixed(1), wait_on_no_upstream="ignore"
+        )
+        quiet = silent(int)
+        node.subscribe_to(quiet)
+        with Run(quiet, node) as run:
+            time.sleep(0.1)
+            node.unsubscribe_from(quiet)
+            recorder.called.wait(2.0)
+        self.assertEqual(run.errors, [])
+        self.assertEqual(recorder.calls[:1], [(MISSING,)])
 
 
 class TestRuntimeCheck(unittest.TestCase):

@@ -5,7 +5,7 @@ import unittest
 from random import randint
 
 from realtime_pipeline import MISSING, Missing, Node
-from tests.harness import park
+from tests.harness import Recorder, Run, once, park, silent, source
 
 
 def simple_processor(*data):
@@ -138,20 +138,6 @@ class BasicNodeFunctions(unittest.TestCase):
         # Perform cleanup, all data should be cleared
         self.upstream._cleanup_old_data()
         self.assertEqual(len(self.upstream._data), 0)
-
-    def test_wait_for_any_upstream_data(self):
-        self.upstream._data.clear()
-        t = threading.Thread(
-            target=self.downstream._wait_for_any_upstream_data, daemon=True
-        )
-        t.start()
-        t.join(timeout=0.3)
-        self.assertTrue(t.is_alive(), "Thread should be waiting for new data")
-
-        # Simulate new data arrival
-        self.upstream._data[1.0] = "new_data"
-        self.upstream._new_data_available.set()
-        t.join()  # Should be able to get new data and finish
 
 
 class TestNodeOneToOne(unittest.TestCase):
@@ -381,6 +367,49 @@ class TestNodeEdgeCases(unittest.TestCase):
         # Ensure there is only one subscription record
         self.assertEqual(len(upstream._last_downstream_gots), 1)
         self.assertEqual(len(downstream._upstreams), 1)
+
+
+class TestWaitingForUpstreamData(unittest.TestCase):
+    """A node waiting for data wakes on new data and on changes to its upstreams."""
+
+    def test_node_waiting_on_a_silent_upstream_wakes_when_it_unsubscribes(self):
+        recorder = Recorder()
+        node = Node[*tuple[int, ...], None](target=recorder, wait_on_no_upstream=True)
+        quiet, producing = silent(int), source(int, 1)
+        node.subscribe_to(quiet)
+        node.subscribe_to(producing)
+        with Run(quiet) as run:
+            run.start_producing(producing)
+            run.start(node)
+            time.sleep(0.1)  # The silent upstream holds the node back.
+            self.assertEqual(recorder.calls, [])
+            node.unsubscribe_from(quiet)
+            recorder.called.wait(2.0)
+        self.assertEqual(run.errors, [])
+        self.assertEqual(recorder.calls[:1], [(1,)])
+
+    def test_waiting_for_data_starts_no_threads(self):
+        # The upstream that produced once never gets data close enough in time to
+        # the other's, so the node keeps waiting for new data while it arrives.
+        node = Node[int, int, None](
+            target=Recorder().fixed(2),
+            wait_on_no_upstream=True,
+            acceptable_time_bias=0.001,
+        )
+        stale, producing = once(int, 1), source(int, 2)
+        node.subscribe_to(stale)
+        node.subscribe_to(producing)
+        with Run() as run:
+            run.start_producing(stale)
+            time.sleep(0.05)
+            run.start_producing(producing)
+            run.start(node)
+            time.sleep(0.05)
+            before = threading.active_count()
+            time.sleep(0.3)
+            after = threading.active_count()
+        self.assertEqual(run.errors, [])
+        self.assertLessEqual(after - before, 1)
 
 
 class TestNodeIncorrectConnection(unittest.TestCase):

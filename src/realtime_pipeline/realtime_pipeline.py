@@ -191,6 +191,18 @@ class _Wiring(NamedTuple):
     slots: tuple[AssignedSlot, ...]
 
 
+class _Signal(threading.Event):
+    """An event that also calls `on_set` every time it is set."""
+
+    def __init__(self, on_set: Callable[[], None]) -> None:
+        super().__init__()
+        self._on_set = on_set
+
+    def set(self) -> None:
+        super().set()
+        self._on_set()
+
+
 class _Feed(NamedTuple):
     """Where one argument passed to the target comes from."""
 
@@ -302,7 +314,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         # data access
         self._data_lock = rwlock.RWLockFair()
         self._data = SortedDict[Timestamp, DownstreamT]()
-        self._new_data_available = threading.Event()
+        # Setting it wakes the downstreams waiting for data.
+        self._new_data_available = _Signal(self._wake_downstreams)
 
         # Statistics reported to the progress manager.
         self._produced_count = 0
@@ -318,6 +331,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         self._last_downstream_gots: dict[_AnyNode, Timestamp] = {}
         self._subscribe_lock = threading.Lock()
         self._wiring_changed = threading.Event()
+        # Set by new upstream data and by wiring changes, the things that let a
+        # node waiting for upstream data go on.
+        self._upstream_changed = threading.Event()
         self.acceptable_time_bias: float = acceptable_time_bias
         self._check_upstream_types: TypeCheckLevel = _to_type_check_level(
             "check_upstream_types", check_upstream_types
@@ -549,6 +565,11 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
     def _set_wiring(self, upstreams: "list[_AnyNode | None]") -> None:
         self._wiring = _Wiring(upstreams, self._assignment(upstreams))
         self._wiring_changed.set()
+        self._upstream_changed.set()
+
+    def _wake_downstreams(self) -> None:
+        for downstream in self._last_downstream_gots.copy():
+            downstream._upstream_changed.set()
 
     @staticmethod
     def _describe_upstreams(
@@ -642,8 +663,10 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         produced any data yet, while the others are aligned among themselves.
         """
         while True:
-            # Cleared before reading the wiring, so a change made after it is not missed.
+            # Cleared before reading the wiring and the data, so a change made
+            # after it is not missed.
             self._wiring_changed.clear()
+            self._upstream_changed.clear()
             wiring = self._wiring
             upstreams, slots = wiring.upstreams, wiring.slots
             present = [up for up in upstreams if up is not None]
@@ -681,13 +704,16 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
                 # do not hold back the others. With none producing yet, wait.
                 present = [up for up in present if up._produced_count > 0]
                 if not present:
-                    self._wait_for_any_upstream_data()
+                    self._upstream_changed.wait()
                     continue
 
             ### Process normally ###
 
             # The timestamps of processed data available from upstream nodes
-            availables = [up._query_availables(self) for up in present]
+            availables = [up._query_availables(self, block=False) for up in present]
+            if not all(availables):
+                self._upstream_changed.wait()
+                continue
             # Find the earliest timestamp among the latest timestamps from all upstream nodes
             min_of_latests = min(available_times[-1] for available_times in availables)
             # Find the closest timestamp to this time point in each upstream node
@@ -705,7 +731,7 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
                 for avai, idx in zip(availables, nearest_index)
             ):
                 # Wait for new data from any upstream node
-                self._wait_for_any_upstream_data()
+                self._upstream_changed.wait()
                 continue
 
             # Time alignment successful, retrieve data
@@ -856,27 +882,3 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
             result = self.target(*datas)
 
             self._after_target(result, timestamp)
-
-    def _wait_for_any_upstream_data(self) -> None:
-        """Wait for new data to be available from any upstream node"""
-        upstreams = [up for up in self._upstreams if up is not None]
-        if not upstreams:
-            raise ValueError("No upstream nodes available")
-
-        # Create waiting threads to monitor new data from any upstream node
-        threads: list[threading.Thread] = []
-        result_event = threading.Event()
-
-        def upstream_watcher(upstream: _AnyNode) -> None:
-            upstream._new_data_available.clear()
-            upstream._new_data_available.wait()
-            result_event.set()  # Set the result event when new data is available from any upstream node
-
-        # Create monitoring threads for each upstream node
-        for upstream in upstreams:
-            t = threading.Thread(target=upstream_watcher, args=(upstream,), daemon=True)
-            t.start()
-            threads.append(t)
-
-        # Wait for new data from any upstream node
-        result_event.wait()

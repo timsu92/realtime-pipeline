@@ -1654,6 +1654,13 @@ class _Wiring(NamedTuple):
     upstreams: list[_AnyNode | None]
     slots: tuple[AssignedSlot, ...]
 
+class _Signal(threading.Event):
+    """An event that also calls `on_set` every time it is set."""
+
+    _on_set: Incomplete
+    def __init__(self, on_set: Callable[[], None]) -> None: ...
+    def set(self) -> None: ...
+
 class _Feed(NamedTuple):
     """Where one argument passed to the target comes from."""
 
@@ -1686,6 +1693,7 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
     _last_downstream_gots: dict[_AnyNode, Timestamp]
     _subscribe_lock: Incomplete
     _wiring_changed: Incomplete
+    _upstream_changed: Incomplete
     acceptable_time_bias: float
     _check_upstream_types: TypeCheckLevel
     _check_downstream_type: TypeCheckLevel
@@ -5371,6 +5379,7 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
     def _upstreams(self) -> list[_AnyNode | None]:
         """The upstreams in subscription order, `None` for a hole. Do not mutate."""
     def _set_wiring(self, upstreams: list[_AnyNode | None]) -> None: ...
+    def _wake_downstreams(self) -> None: ...
     @staticmethod
     def _describe_upstreams(upstreams: Sequence[_AnyNode | None]) -> str: ...
     @deprecated(
@@ -5439,5 +5448,3 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
     def _before_target(self) -> tuple[tuple[*UpstreamT], Timestamp]: ...
     def _after_target(self, result: DownstreamT, timestamp: Timestamp) -> None: ...
     def run(self) -> NoReturn: ...
-    def _wait_for_any_upstream_data(self) -> None:
-        """Wait for new data to be available from any upstream node"""

@@ -49,6 +49,31 @@ def source(
     return factory(target=produce, wait_on_no_upstream="ignore", daemon=True, name=name)
 
 
+def silent(output_type: Any, name: str | None = None) -> AnyNode:
+    """A source subscribed like any other that never produces data."""
+
+    def never() -> Any:
+        _block_forever()
+
+    return Node[output_type](
+        target=never, wait_on_no_upstream="ignore", daemon=True, name=name
+    )
+
+
+def once(output_type: Any, value: Any, name: str | None = None) -> AnyNode:
+    """A source producing `value` once and then nothing."""
+    calls = itertools.count()
+
+    def produce() -> Any:
+        if next(calls):
+            _block_forever()
+        return value
+
+    return Node[output_type](
+        target=produce, wait_on_no_upstream="ignore", daemon=True, name=name
+    )
+
+
 class Recorder:
     """A target recording the arguments of every call."""
 

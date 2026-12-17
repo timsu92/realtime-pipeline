@@ -93,7 +93,18 @@ def _compatible(sub: object, sup: object, upstream_is_sub: bool, promote: bool) 
         sub, sup = (sub, bound) if upstream_is_sub else (bound, sup)
         return _compatible(sub, sup, upstream_is_sub, promote)
     if upstream is Any:
-        return False
+        # Accepted only where the downstream accepts anything, which a union does
+        # through a wildcard member such as the `Any` in `int | Any`.
+        if not _is_union_origin(get_origin(downstream)):
+            return False
+        return any(
+            _compatible(
+                *((sub, member) if upstream_is_sub else (member, sup)),
+                upstream_is_sub,
+                promote,
+            )
+            for member in get_args(downstream)
+        )
     if isinstance(upstream, TypeVar):
         return True
 

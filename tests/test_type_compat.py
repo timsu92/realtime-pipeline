@@ -254,6 +254,17 @@ class TestExplicitAnyUpstream(CompatTestCase):
     def test_any_inside_a_union_is_still_strict(self):
         self.assertRejected(int | Any, int)
 
+    def test_union_with_a_wildcard_member_accepts_any(self):
+        self.assertAccepted(Any, int | Any)
+        self.assertAccepted(Any, int | object)
+        self.assertAccepted(list[Any], list[int | Any])
+        self.assertAccepted(dict[str, Any], dict[str, bytes | Any])
+        self.assertRejected(Any, int | str)
+        self.assertRejected(list[Any], list[int | str])
+        # Inside callable parameters the downstream is on the other side.
+        self.assertAccepted(Callable[[Any], None], Callable[[int | Any], None])
+        self.assertRejected(Callable[[Any], None], Callable[[int | str], None])
+
 
 class Inherited(Node[int, float, str]):
     pass

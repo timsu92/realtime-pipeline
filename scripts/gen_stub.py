@@ -59,8 +59,9 @@ def restore_type_alias_values(stub: str) -> str:
     """Puts back the values of module-level `X: TypeAlias = ...` assignments.
 
     stubgen keeps only `X: TypeAlias` when it cannot print the value, as with
-    `Literal["a", "b"]`, which leaves the alias without a meaning. The values
-    are copied from the source as written.
+    `Literal["a", "b"]`, which leaves the alias without a meaning, and prints
+    `Literal[True, "a"]` without the quotes. The values are copied from the
+    source as written.
     """
     tree = ast.parse(SOURCE.read_text(encoding="utf-8"))
     for node in tree.body:
@@ -74,7 +75,7 @@ def restore_type_alias_values(stub: str) -> str:
         name = node.target.id
         definition = f"{name}: TypeAlias = {ast.unparse(node.value)}"
         stub = re.sub(
-            rf"^{re.escape(name)}: TypeAlias$",
+            rf"^{re.escape(name)}: TypeAlias(?: = .*)?$",
             lambda _: definition,  # noqa: B023 (re.sub calls it right away)
             stub,
             flags=re.MULTILINE,
@@ -172,7 +173,8 @@ except those with defaults, and keep the types of the rest.
 """
 
 OVERLOAD_IMPORTS = (
-    "from typing import Protocol, overload\nfrom typing_extensions import deprecated\n"
+    "from typing import Literal, Protocol, overload\n"
+    "from typing_extensions import deprecated\n"
 )
 OVERLOAD_TYPE_VARS = (
     "".join(f"_A{i} = TypeVar('_A{i}')\n" for i in range(1, OVERLOAD_CAP + 2))
@@ -182,7 +184,26 @@ OVERLOAD_TYPE_VARS = (
 DEPRECATED_PLAIN_VARIADIC = (
     'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
 )
-NON_IGNORE_POLICIES = 'Literal[True, "warn_once", "warn_always", "error"] | None'
+
+
+def _non_ignore_policies() -> str:
+    """The type of `wait_on_no_upstream` without `"ignore"`, from `WaitPolicy` in the source."""
+    tree = ast.parse(SOURCE.read_text(encoding="utf-8"))
+    policy = next(
+        node.value
+        for node in tree.body
+        if isinstance(node, ast.AnnAssign)
+        and isinstance(node.target, ast.Name)
+        and node.target.id == "WaitPolicy"
+    )
+    assert isinstance(policy, ast.Subscript) and isinstance(policy.slice, ast.Tuple)
+    values = [
+        ast.unparse(value)
+        for value in policy.slice.elts
+        if not (isinstance(value, ast.Constant) and value.value == "ignore")
+    ]
+    return f"Literal[{', '.join(values)}] | None"
+
 
 Variadic = Literal["missing", "plain", "rest"]
 """How a target's `*args` is typed in an overload.
@@ -433,7 +454,7 @@ def _init_overloads(
             )
         )
     # Other policies never pass `MISSING`, so the target keeps its own types.
-    overloads.append(variant(None, None, (NON_IGNORE_POLICIES, "None")))
+    overloads.append(variant(None, None, (_non_ignore_policies(), "None")))
     return overloads
 
 

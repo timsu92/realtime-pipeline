@@ -23,7 +23,7 @@ from typing_extensions import deprecated
 from realtime_pipeline.manager.progress import ProgressManager
 from realtime_pipeline.utils.slots import AssignedSlot, SlotLayout
 
-__all__ = ["MISSING", "Missing", "Node", "TypeCheckLevel"]
+__all__ = ["MISSING", "Missing", "Node", "TypeCheckLevel", "WaitPolicy"]
 
 Timestamp: TypeAlias = float
 UpstreamT = TypeVarTuple("UpstreamT")
@@ -1623,6 +1623,7 @@ class _Target1With1Defaults(Protocol[_P1_contra, _R_co]):
     def __call__(self, p1: _P1_contra = ..., /) -> _R_co: ...
 
 TypeCheckLevel: TypeAlias = Literal["all", "first", "off"]
+WaitPolicy: TypeAlias = Literal[True, "warn_once", "warn_always", "ignore", "error"]
 
 @final
 class Missing:
@@ -1670,7 +1671,7 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
     _check_upstream_types: TypeCheckLevel
     _check_downstream_type: TypeCheckLevel
     _wiring: tuple[list[Node[*tuple[Any, ...], Any] | None], tuple[AssignedSlot, ...]]
-    wait_on_no_upstream: Literal[True, "warn_once", "warn_always", "ignore", "error"]
+    wait_on_no_upstream: WaitPolicy
     __warn_no_upstream_shown: bool
     target: Callable[[*UpstreamT], DownstreamT] | None
     _progress_manager_ref: Incomplete
@@ -1685,10 +1686,7 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         name: str | None = None,
         daemon: bool | None = None,
         progress_manager: ProgressManager | None = None,
-        wait_on_no_upstream: Literal[
-            True, "warn_once", "warn_always", "ignore", "error"
-        ]
-        | None = None,
+        wait_on_no_upstream: WaitPolicy | None = None,
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...

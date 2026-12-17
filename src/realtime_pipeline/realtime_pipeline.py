@@ -47,7 +47,7 @@ from realtime_pipeline.utils.slots import (
 from realtime_pipeline.utils.typings import is_type_compatible
 from realtime_pipeline.utils.unpacked_tuples import is_unpacked
 
-__all__ = ["MISSING", "Missing", "Node", "TypeCheckLevel"]
+__all__ = ["MISSING", "Missing", "Node", "TypeCheckLevel", "WaitPolicy"]
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +62,12 @@ TypeCheckLevel: TypeAlias = Literal["all", "first", "off"]
 - "all": check every item of collections at runtime, and check types at subscribe time
 - "first": check only the first item of collections at runtime, and check types at subscribe time
 - "off": no type checking, neither at subscribe time nor at runtime
+"""
+
+WaitPolicy: TypeAlias = Literal[True, "warn_once", "warn_always", "ignore", "error"]
+"""What a node does when upstreams are missing or have no data.
+
+See `wait_on_no_upstream` in `Node.__init__`.
 """
 
 
@@ -177,10 +183,7 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         name: str | None = None,
         daemon: bool | None = None,
         progress_manager: "ProgressManager | None" = None,
-        wait_on_no_upstream: Literal[
-            True, "warn_once", "warn_always", "ignore", "error"
-        ]
-        | None = None,  # for deprecation in the future
+        wait_on_no_upstream: WaitPolicy | None = None,  # for deprecation in the future
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None:
@@ -245,9 +248,7 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         self._wiring: tuple[
             list[Node[*tuple[Any, ...], Any] | None], tuple[AssignedSlot, ...]
         ] = ([], ())
-        self.wait_on_no_upstream: Literal[
-            True, "warn_once", "warn_always", "ignore", "error"
-        ]
+        self.wait_on_no_upstream: WaitPolicy
         # TODO: deprecate this in future releases
         if wait_on_no_upstream is None:
             logger.warning(

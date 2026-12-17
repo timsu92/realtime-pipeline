@@ -3,3 +3,4 @@ realtime_pipeline.realtime_pipeline.UpstreamT
 # mypy reads a Literal of several values as a Union of Literals, but at runtime it
 # is a single Literal alias, so stubtest reports "is not a Union".
 realtime_pipeline.realtime_pipeline.TypeCheckLevel
+realtime_pipeline.realtime_pipeline.WaitPolicy

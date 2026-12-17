@@ -172,6 +172,7 @@ class TestDeprecatedBooleanOptions(unittest.TestCase):
                 with self.assertWarns(DeprecationWarning) as caught:
                     node = Node[None](wait_on_no_upstream=True, **options)
                 self.assertIn(f'"{replacement}"', str(caught.warning))
+                self.assertIn("deprecated since 1.0.0", str(caught.warning))
                 self.assertEqual(caught.filename, __file__)
                 self.assertEqual(getattr(node, option), replacement)
 

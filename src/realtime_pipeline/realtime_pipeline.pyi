@@ -2837,7 +2837,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[*tuple[_V, ...], _R],
         acceptable_time_bias: float = 1.5,
@@ -2853,7 +2855,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[_A1 | Missing, *tuple[_V, ...], _R],
         acceptable_time_bias: float = 1.5,
@@ -2869,7 +2873,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[_A1, *tuple[_V, ...], _R],
         acceptable_time_bias: float = 1.5,
@@ -2885,7 +2891,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[_A1 | Missing, _A2 | Missing, *tuple[_V, ...], _R],
         acceptable_time_bias: float = 1.5,
@@ -2901,7 +2909,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[_A1 | Missing, _A2, *tuple[_V, ...], _R],
         acceptable_time_bias: float = 1.5,
@@ -2917,7 +2927,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[_A1, _A2, *tuple[_V, ...], _R],
         acceptable_time_bias: float = 1.5,
@@ -2933,7 +2945,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[_A1 | Missing, _A2 | Missing, _A3 | Missing, *tuple[_V, ...], _R],
         acceptable_time_bias: float = 1.5,
@@ -2951,7 +2965,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[_A1 | Missing, _A2 | Missing, _A3, *tuple[_V, ...], _R],
         acceptable_time_bias: float = 1.5,
@@ -2969,7 +2985,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[_A1 | Missing, _A2, _A3, *tuple[_V, ...], _R],
         acceptable_time_bias: float = 1.5,
@@ -2985,7 +3003,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[_A1, _A2, _A3, *tuple[_V, ...], _R],
         acceptable_time_bias: float = 1.5,
@@ -3001,7 +3021,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[
             _A1 | Missing,
@@ -3033,7 +3055,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[
             _A1 | Missing, _A2 | Missing, _A3 | Missing, _A4, *tuple[_V, ...], _R
@@ -3053,7 +3077,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[_A1 | Missing, _A2 | Missing, _A3, _A4, *tuple[_V, ...], _R],
         acceptable_time_bias: float = 1.5,
@@ -3071,7 +3097,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[_A1 | Missing, _A2, _A3, _A4, *tuple[_V, ...], _R],
         acceptable_time_bias: float = 1.5,
@@ -3089,7 +3117,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[_A1, _A2, _A3, _A4, *tuple[_V, ...], _R],
         acceptable_time_bias: float = 1.5,
@@ -3105,7 +3135,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[
             _A1 | Missing,
@@ -3139,7 +3171,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[
             _A1 | Missing,
@@ -3165,7 +3199,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[
             _A1 | Missing, _A2 | Missing, _A3 | Missing, _A4, _A5, *tuple[_V, ...], _R
@@ -3185,7 +3221,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[_A1 | Missing, _A2 | Missing, _A3, _A4, _A5, *tuple[_V, ...], _R],
         acceptable_time_bias: float = 1.5,
@@ -3203,7 +3241,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[_A1 | Missing, _A2, _A3, _A4, _A5, *tuple[_V, ...], _R],
         acceptable_time_bias: float = 1.5,
@@ -3221,7 +3261,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[_A1, _A2, _A3, _A4, _A5, *tuple[_V, ...], _R],
         acceptable_time_bias: float = 1.5,
@@ -3237,7 +3279,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[
             _A1 | Missing,
@@ -3273,7 +3317,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[
             _A1 | Missing,
@@ -3307,7 +3353,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[
             _A1 | Missing,
@@ -3334,7 +3382,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[
             _A1 | Missing,
@@ -3361,7 +3411,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[
             _A1 | Missing, _A2 | Missing, _A3, _A4, _A5, _A6, *tuple[_V, ...], _R
@@ -3381,7 +3433,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[_A1 | Missing, _A2, _A3, _A4, _A5, _A6, *tuple[_V, ...], _R],
         acceptable_time_bias: float = 1.5,
@@ -3399,7 +3453,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[_A1, _A2, _A3, _A4, _A5, _A6, *tuple[_V, ...], _R],
         acceptable_time_bias: float = 1.5,
@@ -3417,7 +3473,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[
             _A1 | Missing,
@@ -3455,7 +3513,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[
             _A1 | Missing,
@@ -3491,7 +3551,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[
             _A1 | Missing,
@@ -3527,7 +3589,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[
             _A1 | Missing,
@@ -3563,7 +3627,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[
             _A1 | Missing,
@@ -3591,7 +3657,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[
             _A1 | Missing, _A2 | Missing, _A3, _A4, _A5, _A6, _A7, *tuple[_V, ...], _R
@@ -3611,7 +3679,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[_A1 | Missing, _A2, _A3, _A4, _A5, _A6, _A7, *tuple[_V, ...], _R],
         acceptable_time_bias: float = 1.5,
@@ -3629,7 +3699,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[_A1, _A2, _A3, _A4, _A5, _A6, _A7, *tuple[_V, ...], _R],
         acceptable_time_bias: float = 1.5,
@@ -3647,7 +3719,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[
             _A1 | Missing,
@@ -3687,7 +3761,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[
             _A1 | Missing,
@@ -3725,7 +3801,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[
             _A1 | Missing,
@@ -3763,7 +3841,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[
             _A1 | Missing,
@@ -3801,7 +3881,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[
             _A1 | Missing,
@@ -3839,7 +3921,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[
             _A1 | Missing,
@@ -3868,7 +3952,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[
             _A1 | Missing,
@@ -3897,7 +3983,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[
             _A1 | Missing, _A2, _A3, _A4, _A5, _A6, _A7, _A8, *tuple[_V, ...], _R
@@ -3917,7 +4005,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None: ...
     @overload
-    @deprecated("annotate *args as `X | Missing`")
+    @deprecated(
+        'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+    )
     def __init__(
         self: Node[_A1, _A2, _A3, _A4, _A5, _A6, _A7, _A8, *tuple[_V, ...], _R],
         acceptable_time_bias: float = 1.5,

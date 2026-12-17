@@ -179,7 +179,9 @@ OVERLOAD_TYPE_VARS = (
     + "_V = TypeVar('_V')\n_R = TypeVar('_R')\n_Rest = TypeVarTuple('_Rest')\n"
 )
 
-DEPRECATED_PLAIN_VARIADIC = "annotate *args as `X | Missing`"
+DEPRECATED_PLAIN_VARIADIC = (
+    'Deprecated since 1.0.0: under "ignore", annotate *args as `X | Missing`'
+)
 NON_IGNORE_POLICIES = 'Literal[True, "warn_once", "warn_always", "error"] | None'
 
 Variadic = Literal["missing", "plain", "rest"]

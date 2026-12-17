@@ -60,6 +60,7 @@ dev = [
     "realtime-pipeline[progress]",
     "pyright>=1.1.414",
     "mypy>=2.5.0",
+    "numpy>=2.4.6",
 ]
 
 [tool.commitizen]

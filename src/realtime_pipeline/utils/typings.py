@@ -139,8 +139,7 @@ def _compatible(sub: object, sup: object, upstream_is_sub: bool, promote: bool) 
         value: object = get_args(sub)[0]
         if sup_origin is Literal:
             return any(
-                type(value) is type(other) and value == other
-                for other in get_args(sup)
+                type(value) is type(other) and value == other for other in get_args(sup)
             )
         return _compatible(type(value), sup, upstream_is_sub, promote)
     if sup_origin is Literal:
@@ -228,7 +227,9 @@ _in_progress = threading.local()
 @contextmanager
 def _assuming(comparison: tuple[object, ...]) -> Generator[bool]:
     """Records ``comparison`` as in progress; yields whether it already was."""
-    pending: set[tuple[object, ...]] = _in_progress.__dict__.setdefault("pending", set())
+    pending: set[tuple[object, ...]] = _in_progress.__dict__.setdefault(
+        "pending", set()
+    )
     try:
         seen = comparison in pending
     except TypeError:  # An unhashable type: not recorded, so not assumed either.

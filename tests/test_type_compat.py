@@ -770,7 +770,7 @@ class TestLiteral(CompatTestCase):
         self.assertAccepted(Literal[1], float)
         self.assertAccepted(Literal[Color.RED], Color)
         self.assertAccepted(Literal["a", 1], str | int)
-        self.assertAccepted(Literal[None], None)
+        self.assertAccepted(Literal[None], None)  # noqa: PYI061
         self.assertRejected(Literal["a", 1], str)
         self.assertRejected(Literal[1], str)
 
@@ -782,8 +782,8 @@ class TestLiteral(CompatTestCase):
     def test_literals_compare_their_values(self):
         self.assertAccepted(Literal["a"], Literal["a", "b"])
         self.assertAccepted(Literal["b", "a"], Literal["a", "b"])
-        self.assertAccepted(Literal["a"], Literal["a"] | Literal["b"])
-        self.assertAccepted(Literal["a", "b"], Literal["a"] | Literal["b"])
+        self.assertAccepted(Literal["a"], Literal["a"] | Literal["b"])  # noqa: PYI030
+        self.assertAccepted(Literal["a", "b"], Literal["a"] | Literal["b"])  # noqa: PYI030
         self.assertRejected(Literal["a", "c"], Literal["a", "b"])
         self.assertRejected(Literal[1], Literal[True])
         self.assertRejected(Literal[True], Literal[1])
@@ -948,7 +948,6 @@ class TestProtocols(CompatTestCase):
             Node(target=sink, wait_on_no_upstream="error").subscribe_to(
                 Node[None, Microphone](wait_on_no_upstream="ignore")
             )
-
 
 
 class TestSpecialFormsAtRuntime(UpstreamCheckCase):

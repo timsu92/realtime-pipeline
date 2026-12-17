@@ -1,0 +1,2 @@
+# stubtest cannot compare a module-level TypeVarTuple ("is an unknown mypy node").
+realtime_pipeline.realtime_pipeline.UpstreamT

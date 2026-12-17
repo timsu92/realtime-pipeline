@@ -462,7 +462,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         upstreams in its variadic part. A position from the start of the variadic
         part to the one right after its end inserts the upstream into the variadic
         part, even if that position is the first trailing fixed slot and already
-        filled.
+        filled. When nothing follows the variadic part, the position right after it
+        is one past the last, as in `list.insert`, and a negative `position` does
+        not reach it.
 
         If check_upstream_types is not "off", the upstream node's output type must
         fit the slot it is assigned to. Fixed slots are filled first and the

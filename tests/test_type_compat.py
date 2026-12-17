@@ -1,7 +1,8 @@
 """Subscribe-time type compatibility, observed through ``Node.subscribe_to``."""
 
 import unittest
-from collections.abc import Callable
+from collections import Counter, OrderedDict, deque
+from collections.abc import Callable, Iterable, Mapping, MutableSequence, Sequence
 from typing import Any, Concatenate, Generic, Optional, ParamSpec, TypeVar, Union
 
 from realtime_pipeline import Node
@@ -100,6 +101,52 @@ class TestSubclasses(CompatTestCase):
         self.assertRejected(LabeledBox[int], Box[str])
         self.assertAccepted(list[LabeledBox[int]], list[Box[int]])
         self.assertRejected(list[LabeledBox[int]], list[Box[str]])
+
+
+class Frames(list[int]):
+    pass
+
+
+class Opaque:
+    """A virtual ``Sequence`` whose item type neither Python nor typeshed knows."""
+
+
+Sequence.register(Opaque)
+
+
+class TestStdlibBaseChains(CompatTestCase):
+    """Stdlib classes have no ``__orig_bases__``; their bases come from typeshed."""
+
+    def test_builtin_containers_fit_their_abstract_bases(self):
+        self.assertAccepted(list[int], Sequence[int])
+        self.assertAccepted(list[bool], Iterable[int])
+        self.assertRejected(list[int], Sequence[str])
+        self.assertAccepted(dict[str, int], Mapping[str, int])
+        self.assertRejected(dict[str, int], Mapping[str, str])
+        self.assertAccepted(dict[str, int], Iterable[str])
+        self.assertRejected(dict[str, int], Iterable[int])
+        self.assertAccepted(str, Sequence[str])
+        self.assertRejected(str, Sequence[int])
+        self.assertAccepted(bytes, Sequence[int])
+
+    def test_collections_classes_follow_typeshed(self):
+        self.assertAccepted(Counter[str], dict[str, int])
+        self.assertRejected(Counter[str], dict[str, str])
+        self.assertRejected(Counter[str], dict[int, int])
+        self.assertAccepted(OrderedDict[str, bytes], Mapping[str, bytes])
+        self.assertRejected(OrderedDict[str, bytes], Mapping[str, int])
+        self.assertAccepted(deque[int], MutableSequence[int])
+        self.assertRejected(deque[int], Iterable[str])
+
+    def test_user_subclass_of_a_builtin_is_followed_into_typeshed(self):
+        self.assertAccepted(Frames, Sequence[int])
+        self.assertAccepted(Frames, Iterable[int])
+        self.assertRejected(Frames, Sequence[str])
+
+    def test_classes_typeshed_does_not_know_compare_by_origin_only(self):
+        self.assertAccepted(Opaque, Sequence[int])
+        self.assertAccepted(Opaque, Sequence[str])
+        self.assertRejected(Opaque, Mapping[str, int])
 
 
 class TestUnions(CompatTestCase):

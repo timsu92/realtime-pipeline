@@ -14,7 +14,7 @@ functions at every level.
 """
 
 import threading
-from types import UnionType
+from types import GenericAlias, UnionType
 from typing import Any, Union, Unpack, cast, get_args, get_origin
 
 from typeguard import (
@@ -66,7 +66,7 @@ def _unpacked_inner(arg: Any) -> Any | None:
         return get_args(arg)[0]
     if getattr(arg, "__unpacked__", False):
         # `*tuple[...]` is the tuple alias itself with `__unpacked__` set.
-        return tuple[get_args(arg)]
+        return GenericAlias(tuple, get_args(arg))
     return None
 
 

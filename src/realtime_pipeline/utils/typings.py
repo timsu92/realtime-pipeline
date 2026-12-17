@@ -1,6 +1,6 @@
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from types import NoneType, UnionType
+from types import GenericAlias, NoneType, UnionType
 from typing import (
     Any,
     Concatenate,
@@ -330,10 +330,11 @@ _UNKNOWN = TypeVar("_UNKNOWN")
 def _unpacked_inner(arg: object) -> object | None:
     """What ``*X`` or ``Unpack[X]`` unpacks (``X``), or ``None`` if ``arg`` is not unpacked."""
     if get_origin(arg) is Unpack:
-        return get_args(arg)[0]
+        inner: object = get_args(arg)[0]
+        return inner
     if getattr(arg, "__unpacked__", False):
         # ``*tuple[...]`` is the tuple alias itself with ``__unpacked__`` set.
-        return tuple[get_args(arg)]
+        return GenericAlias(tuple, get_args(arg))
     return None
 
 
@@ -456,7 +457,7 @@ def _tuple_subclass_as_tuple(sub: object, sup: object) -> object | None:
         if found is None:
             return None
         items = found
-    return tuple[items]
+    return GenericAlias(tuple, items)
 
 
 def _args_as_base(

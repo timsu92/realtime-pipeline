@@ -6,7 +6,7 @@ import sys
 import typing
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
-from types import FunctionType, MethodType, NoneType
+from types import FunctionType, GenericAlias, MethodType, NoneType
 from typing import Any, Final, TypeVarTuple, Unpack, get_args, get_origin
 
 from realtime_pipeline.utils.typings import is_type_compatible
@@ -176,10 +176,11 @@ def _flatten(args: tuple[object, ...]) -> Iterator[tuple[str, object]]:
 def _unpacked(arg: object) -> object | None:
     """`X` if `arg` is `*X` or `Unpack[X]`, else `None`."""
     if get_origin(arg) is Unpack:
-        return get_args(arg)[0]
+        inner: object = get_args(arg)[0]
+        return inner
     if getattr(arg, "__unpacked__", False):
         # `*tuple[...]` is the plain generic alias `tuple[...]` marked as unpacked.
-        return typing.cast("Any", arg).__origin__[get_args(arg)]
+        return GenericAlias(tuple, get_args(arg))
     return None
 
 

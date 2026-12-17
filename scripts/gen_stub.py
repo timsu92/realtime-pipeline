@@ -82,6 +82,87 @@ def restore_type_alias_values(stub: str) -> str:
     return stub
 
 
+RESTORED_DECORATORS = {
+    ("typing", "final"),
+    ("typing_extensions", "final"),
+    ("typing_extensions", "deprecated"),
+    ("warnings", "deprecated"),
+}
+"""Decorators stubgen drops that type checkers act on, as `(module, name)`.
+
+They are copied back from the source. Without `@deprecated` pyright would not
+flag calls to deprecated methods, and without `@final` it would allow
+subclassing a final class.
+"""
+
+_Definition = ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef
+
+
+def _imported_names(tree: ast.Module) -> dict[str, tuple[str, str]]:
+    """Maps the names `from ... import ...` binds to their `(module, name)`."""
+    return {
+        alias.asname or alias.name: (node.module or "", alias.name)
+        for node in tree.body
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+    }
+
+
+def _definitions(body: list[ast.stmt], prefix: str = "") -> dict[str, _Definition]:
+    """Maps qualified names to the classes and functions defined in `body`."""
+    found: dict[str, _Definition] = {}
+    for node in body:
+        if isinstance(node, _Definition):
+            found[prefix + node.name] = node
+            if isinstance(node, ast.ClassDef):
+                found |= _definitions(node.body, prefix + node.name + ".")
+    return found
+
+
+def _decorator_name(decorator: ast.expr) -> str:
+    return ast.unparse(decorator.func if isinstance(decorator, ast.Call) else decorator)
+
+
+def restore_decorators(stub: str) -> str:
+    """Puts back the `RESTORED_DECORATORS` stubgen drops, with their imports."""
+    source = ast.parse(SOURCE.read_text(encoding="utf-8"))
+    source_imports = _imported_names(source)
+    restored = {
+        name for name, origin in source_imports.items() if origin in RESTORED_DECORATORS
+    }
+    stub_tree = ast.parse(stub)
+    stub_definitions = _definitions(stub_tree.body)
+    insertions: list[tuple[int, str]] = []
+    for name, definition in _definitions(source.body).items():
+        stub_definition = stub_definitions.get(name)
+        if stub_definition is None:
+            continue  # private to the module, so not in the stub
+        present = {ast.unparse(d) for d in stub_definition.decorator_list}
+        missing = [
+            ast.unparse(d)
+            for d in definition.decorator_list
+            if _decorator_name(d) in restored and ast.unparse(d) not in present
+        ]
+        if missing:
+            first_line = min(
+                [stub_definition.lineno]
+                + [d.lineno for d in stub_definition.decorator_list]
+            )
+            indent = " " * stub_definition.col_offset
+            insertions.append((first_line, "".join(f"{indent}@{d}\n" for d in missing)))
+    lines = stub.splitlines(keepends=True)
+    # From the bottom up, so inserted lines do not shift the ones still to come.
+    for line, text in sorted(insertions, reverse=True):
+        lines.insert(line - 1, text)
+    stub_imports = _imported_names(stub_tree)
+    imports = "".join(
+        f"from {source_imports[name][0]} import {source_imports[name][1]}\n"
+        for name in sorted(restored)
+        if source_imports[name] != stub_imports.get(name)
+    )
+    return imports + "".join(lines)
+
+
 OVERLOAD_CAP = 8
 """How many leading target parameters the `"ignore"` overloads check for `| Missing`.
 
@@ -437,7 +518,10 @@ def format_stub(stub: str) -> str:
 def generate() -> str:
     """Returns the stub as it should be checked in."""
     return format_stub(
-        HEADER + inject_init_overloads(restore_type_alias_values(run_stubgen()))
+        HEADER
+        + restore_decorators(
+            inject_init_overloads(restore_type_alias_values(run_stubgen()))
+        )
     )
 
 

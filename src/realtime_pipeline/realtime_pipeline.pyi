@@ -13,6 +13,7 @@ from typing import (
     TypeAlias,
     TypeVar,
     TypeVarTuple,
+    final,
     overload,
 )
 
@@ -1623,6 +1624,7 @@ class _Target1With1Defaults(Protocol[_P1_contra, _R_co]):
 
 TypeCheckLevel: TypeAlias = Literal["all", "first", "off"]
 
+@final
 class Missing:
     """Type of `MISSING`, the placeholder for an upstream that is not there.
 

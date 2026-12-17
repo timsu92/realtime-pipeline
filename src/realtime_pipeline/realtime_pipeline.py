@@ -19,6 +19,7 @@ from typing import (
     TypeAlias,
     TypeVar,
     TypeVarTuple,
+    final,
 )
 
 from deprecation import deprecated
@@ -64,6 +65,7 @@ TypeCheckLevel: TypeAlias = Literal["all", "first", "off"]
 """
 
 
+@final
 class Missing:
     """Type of `MISSING`, the placeholder for an upstream that is not there.
 

@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from typing import Any, NamedTuple, Unpack
 
 from realtime_pipeline import Node
+from tests.parking import park
 
 
 def source(output_type: Any) -> Node[*tuple[Any, ...], Any]:
@@ -360,4 +361,5 @@ def run_once(
         done.wait(2.0)
     finally:
         threading.excepthook = original_hook
+        park(*nodes)
     return errors, received

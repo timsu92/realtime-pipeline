@@ -9,6 +9,7 @@ from collections.abc import Callable
 from typing import Any
 
 from realtime_pipeline import Node
+from tests.parking import park
 
 AnyNode = Node[*tuple[Any, ...], Any]
 
@@ -54,6 +55,7 @@ class PipelineRun:
             self._event.wait(timeout)
         finally:
             threading.excepthook = original_hook
+            park(*self.nodes)
         return self
 
 

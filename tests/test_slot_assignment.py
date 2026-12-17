@@ -7,6 +7,7 @@ import unittest
 from typing import Any, Self
 
 from realtime_pipeline import Node
+from tests.parking import park
 
 AnyNode = Node[*tuple[Any, ...], Any]
 
@@ -44,16 +45,24 @@ class Recorder:
 
 
 class Run:
-    """Starts nodes and collects the exceptions raised in their threads."""
+    """Starts nodes and collects the exceptions raised in their threads.
+
+    Leaving the `with` block parks every node it started.
+    """
 
     def __init__(self, *nodes: AnyNode) -> None:
         self.errors: list[BaseException] = []
         self.failed = threading.Event()
+        self._nodes: list[AnyNode] = []
         self._original_hook = threading.excepthook
         threading.excepthook = self._hook
+        self.start(*nodes)
+
+    def start(self, *nodes: AnyNode) -> None:
         for node in nodes:
             node.daemon = True
             node.start()
+            self._nodes.append(node)
 
     def _hook(self, args: threading.ExceptHookArgs) -> None:
         if args.exc_value is not None:
@@ -65,6 +74,7 @@ class Run:
 
     def __exit__(self, *_: object) -> None:
         threading.excepthook = self._original_hook
+        park(*self._nodes)
 
 
 def received(
@@ -413,7 +423,7 @@ class TestHolesAreMissingUpstreams(unittest.TestCase):
                     self.assertFalse(recorder.called.wait(0.2))
                     filler = source(int, 10)
                     node.subscribe_to(filler)
-                    filler.start()
+                    run.start(filler)
                     self.assertTrue(recorder.called.wait(2.0))
                 self.assertEqual(run.errors, [])
                 self.assertEqual(recorder.calls[0], (10, 2))

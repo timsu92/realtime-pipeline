@@ -1,7 +1,10 @@
 import heapq
+import inspect
 import logging
 import threading
 import time
+import typing
+import warnings
 import weakref
 from bisect import bisect_left
 from collections.abc import Callable, Iterable, Mapping
@@ -24,7 +27,7 @@ from sortedcontainers import SortedDict
 if TYPE_CHECKING:
     from realtime_pipeline.manager.progress import ProgressManager
 
-from typeguard import TypeCheckError, check_type
+from typeguard import CollectionCheckStrategy, TypeCheckError, check_type
 
 from realtime_pipeline.utils.typings import (
     is_type_compatible,
@@ -40,6 +43,54 @@ Timestamp: TypeAlias = float
 
 UpstreamT = TypeVarTuple("UpstreamT")
 DownstreamT = TypeVar("DownstreamT")
+
+TypeCheckLevel: TypeAlias = Literal["all", "first", "off"]
+"""How thoroughly data is type-checked.
+
+- "all": check every item of collections at runtime, and check types at subscribe time
+- "first": check only the first item of collections at runtime, and check types at subscribe time
+- "off": no type checking, neither at subscribe time nor at runtime
+"""
+
+_TYPE_CHECK_LEVELS: tuple[TypeCheckLevel, ...] = ("all", "first", "off")
+_COLLECTION_CHECK_STRATEGIES: dict[TypeCheckLevel, CollectionCheckStrategy] = {
+    "all": CollectionCheckStrategy.ALL_ITEMS,
+    "first": CollectionCheckStrategy.FIRST_ITEM,
+}
+
+
+def _user_stacklevel() -> int:
+    """`stacklevel` that makes a warning issued by this module's caller point at user code.
+
+    Skips frames in this module and in `typing`, which adds a frame when a node is
+    created as `Node[...](...)`.
+    """
+    internal_files = {__file__, typing.__file__}
+    frame = inspect.currentframe()
+    # Level 1 is the function calling `warnings.warn`, which called this one.
+    frame = frame.f_back if frame else None
+    level = 1
+    while frame is not None and frame.f_code.co_filename in internal_files:
+        frame = frame.f_back
+        level += 1
+    return level
+
+
+def _to_type_check_level(option: str, value: object) -> TypeCheckLevel:
+    """Normalises a check option, converting the deprecated `True`/`False` with a warning."""
+    if isinstance(value, bool):
+        replacement: TypeCheckLevel = "first" if value else "off"
+        warnings.warn(
+            f"Passing {value} to `{option}` is deprecated; "
+            f'use "{replacement}" instead ("all" also checks every collection item).',
+            DeprecationWarning,
+            stacklevel=_user_stacklevel(),
+        )
+        return replacement
+    for level in _TYPE_CHECK_LEVELS:
+        if value == level:
+            return level
+    raise ValueError(f'`{option}` must be "all", "first" or "off", got {value!r}')
 
 
 class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
@@ -57,8 +108,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
             True, "warn_once", "warn_always", "ignore", "error"
         ]
         | None = None,  # for deprecation in the future
-        check_upstream_types: bool = True,
-        check_downstream_type: bool = False,
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None:
         """A processing node in the realtime data pipeline.
 
@@ -80,8 +131,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
                 Notes:
                 - Passing None currently triggers a deprecation warning; callers should set this explicitly.
                 - Use the most appropriate policy for your pipeline semantics (e.g. "ignore" for best-effort or "error" for strict guarantees).
-            check_upstream_types (bool): Whether to validate that subscribed upstream nodes output types are compatible with expected upstream types. Defaults to True.
-            check_downstream_type (bool): Whether to validate that data passing to downstream matches in runtime. Defaults to False.
+            check_upstream_types ("all" | "first" | "off"): How to check upstream types, both when subscribing (the upstream node's declared output type against this node's expected upstream types) and at runtime (each received datum). "all" checks every item of collections at runtime, "first" only the first item, and "off" disables both checks. Defaults to "first". `True` and `False` are deprecated aliases of "first" and "off".
+            check_downstream_type ("all" | "first" | "off"): How to check, at runtime, that the data this node produces matches its declared downstream type. Same values as `check_upstream_types`. Defaults to "off".
         """
         super().__init__(name=name, args=args, kwargs=kwargs, daemon=daemon)
         # data access
@@ -105,8 +156,12 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         self._upstreams: list[Node] = []
         self._has_upstreams_event = threading.Event()
         self.acceptable_time_bias: float = acceptable_time_bias
-        self.check_upstream_types = check_upstream_types
-        self.check_downstream_type = check_downstream_type
+        self._check_upstream_types: TypeCheckLevel = _to_type_check_level(
+            "check_upstream_types", check_upstream_types
+        )
+        self._check_downstream_type: TypeCheckLevel = _to_type_check_level(
+            "check_downstream_type", check_downstream_type
+        )
         self.wait_on_no_upstream: Literal[
             True, "warn_once", "warn_always", "ignore", "error"
         ]
@@ -138,6 +193,26 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
     @cached_property
     def _expected_downstream(self) -> Any:
         return node_downstream_from_instance(self)
+
+    @property
+    def check_upstream_types(self) -> TypeCheckLevel:
+        """How upstream types are checked. See `__init__`."""
+        return self._check_upstream_types
+
+    @check_upstream_types.setter
+    def check_upstream_types(self, value: TypeCheckLevel | bool) -> None:
+        self._check_upstream_types = _to_type_check_level("check_upstream_types", value)
+
+    @property
+    def check_downstream_type(self) -> TypeCheckLevel:
+        """How the produced data's type is checked. See `__init__`."""
+        return self._check_downstream_type
+
+    @check_downstream_type.setter
+    def check_downstream_type(self, value: TypeCheckLevel | bool) -> None:
+        self._check_downstream_type = _to_type_check_level(
+            "check_downstream_type", value
+        )
 
     @property
     def progress_manager(self) -> "ProgressManager | None":
@@ -188,7 +263,7 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
                 raise ValueError(f"Node {self} already subscribed to {upstream_node}")
 
             # Type checking if enabled
-            if self.check_upstream_types:
+            if self.check_upstream_types != "off":
                 expected_upstream = self._expected_upstream
                 # Only perform type checking if this node has expected upstream types
                 if expected_upstream is not None:
@@ -325,7 +400,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
             )
             return datas, min_of_latests
 
-    def _check_data_matches_expected_upstream(self, data: tuple[*UpstreamT]) -> None:
+    def _check_data_matches_expected_upstream(
+        self, data: tuple[*UpstreamT], level: TypeCheckLevel
+    ) -> None:
         """
         Runtime check that the received data from all upstreams matches the expected upstream types.
         """
@@ -334,9 +411,13 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
                 zip(data, self._expected_upstream)
             ):
                 try:
-                    check_type(datum, expected_type)
+                    check_type(
+                        datum,
+                        expected_type,
+                        collection_check_strategy=_COLLECTION_CHECK_STRATEGIES[level],
+                    )
                 except TypeCheckError as e:
-                    raise ValueError(
+                    raise TypeError(
                         f"Node {self} received data of type {type(datum)} from upstream {self._upstreams[i]},\n"
                         f"but expected type {expected_type}.\n"
                         f"Type check failed: {e}"
@@ -368,8 +449,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
 
     def _before_target(self) -> tuple[tuple[*UpstreamT], Timestamp]:
         datas, min_of_latests = self._get_from_upstream()
-        if self.check_upstream_types:
-            self._check_data_matches_expected_upstream(datas)
+        if (level := self.check_upstream_types) != "off":
+            self._check_data_matches_expected_upstream(datas, level)
         # Processing time starts only now, so waiting for upstream is not counted
         self._process_start = time.perf_counter()
         return datas, min_of_latests
@@ -381,13 +462,17 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
             else time.perf_counter() - self._process_start
         )
         self._process_start = None
-        if self.check_downstream_type:
+        if (level := self.check_downstream_type) != "off":
             expected_downstream = self._expected_downstream
             if expected_downstream is not None:
                 try:
-                    check_type(result, expected_downstream)
+                    check_type(
+                        result,
+                        expected_downstream,
+                        collection_check_strategy=_COLLECTION_CHECK_STRATEGIES[level],
+                    )
                 except TypeCheckError as e:
-                    raise ValueError(
+                    raise TypeError(
                         f"Node {self} produced data of type {type(result)}, "
                         f"but expected type {expected_downstream}. "
                         f"Type check failed: {e}"

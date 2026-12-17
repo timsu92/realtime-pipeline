@@ -28,8 +28,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
     _upstreams: list[Node]
     _has_upstreams_event: Incomplete
     acceptable_time_bias: float
-    check_upstream_types: Incomplete
-    check_downstream_type: Incomplete
+    _check_upstream_types: TypeCheckLevel
+    _check_downstream_type: TypeCheckLevel
     wait_on_no_upstream: Literal[True, "warn_once", "warn_always", "ignore", "error"]
     __warn_no_upstream_shown: bool
     target: Callable[[*UpstreamT], DownstreamT] | None
@@ -48,8 +48,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
             True, "warn_once", "warn_always", "ignore", "error"
         ]
         | None = None,
-        check_upstream_types: bool = True,
-        check_downstream_type: bool = False,
+        check_upstream_types: TypeCheckLevel | bool = "first",
+        check_downstream_type: TypeCheckLevel | bool = "off",
     ) -> None:
         """A processing node in the realtime data pipeline.
 
@@ -71,13 +71,23 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
                 Notes:
                 - Passing None currently triggers a deprecation warning; callers should set this explicitly.
                 - Use the most appropriate policy for your pipeline semantics (e.g. "ignore" for best-effort or "error" for strict guarantees).
-            check_upstream_types (bool): Whether to validate that subscribed upstream nodes output types are compatible with expected upstream types. Defaults to True.
-            check_downstream_type (bool): Whether to validate that data passing to downstream matches in runtime. Defaults to False.
+            check_upstream_types ("all" | "first" | "off"): How to check upstream types, both when subscribing (the upstream node\'s declared output type against this node\'s expected upstream types) and at runtime (each received datum). "all" checks every item of collections at runtime, "first" only the first item, and "off" disables both checks. Defaults to "first". `True` and `False` are deprecated aliases of "first" and "off".
+            check_downstream_type ("all" | "first" | "off"): How to check, at runtime, that the data this node produces matches its declared downstream type. Same values as `check_upstream_types`. Defaults to "off".
         """
     @cached_property
     def _expected_upstream(self) -> tuple[Any, ...] | None: ...
     @cached_property
     def _expected_downstream(self) -> Any: ...
+    @property
+    def check_upstream_types(self) -> TypeCheckLevel:
+        """How upstream types are checked. See `__init__`."""
+    @check_upstream_types.setter
+    def check_upstream_types(self, value: TypeCheckLevel | bool) -> None: ...
+    @property
+    def check_downstream_type(self) -> TypeCheckLevel:
+        """How the produced data's type is checked. See `__init__`."""
+    @check_downstream_type.setter
+    def check_downstream_type(self, value: TypeCheckLevel | bool) -> None: ...
     @property
     def progress_manager(self) -> ProgressManager | None:
         """Get the progress manager, if still alive"""
@@ -128,7 +138,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         """
     def _give_data(self, timestamp: Timestamp, subscriber: Node) -> DownstreamT: ...
     def _get_from_upstream(self) -> tuple[tuple[*UpstreamT], Timestamp]: ...
-    def _check_data_matches_expected_upstream(self, data: tuple[*UpstreamT]) -> None:
+    def _check_data_matches_expected_upstream(
+        self, data: tuple[*UpstreamT], level: TypeCheckLevel
+    ) -> None:
         """
         Runtime check that the received data from all upstreams matches the expected upstream types.
         """

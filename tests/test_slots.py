@@ -4,7 +4,8 @@ import functools
 import threading
 import time
 import unittest
-from typing import Any, Unpack
+from collections.abc import Sequence
+from typing import Any, NamedTuple, Unpack
 
 from realtime_pipeline import Node
 
@@ -204,6 +205,77 @@ class TestDeclarationsMustAgree(unittest.TestCase):
 
         with self.assertRaises(TypeError):
             subscribed(Typed(target=target, wait_on_no_upstream="error"))
+
+
+class Point(NamedTuple):
+    x: int
+    y: int
+
+
+class TestTupleDeclarationsAgainstTargets(unittest.TestCase):
+    """The declared tuple must fit the target's annotation, as at subscribe time."""
+
+    def test_fixed_tuple_agrees_with_an_unbounded_annotation(self):
+        def target(x: tuple[int, ...]) -> None: ...
+
+        subscribed(
+            Node[tuple[int, int], None](target=target, wait_on_no_upstream="error")
+        )
+
+    def test_unbounded_tuple_conflicts_with_a_fixed_annotation(self):
+        def target(x: tuple[int, int]) -> None: ...
+
+        with self.assertRaises(TypeError):
+            subscribed(
+                Node[tuple[int, ...], None](target=target, wait_on_no_upstream="error")
+            )
+
+    def test_pep646_declaration_must_fit_at_every_length(self):
+        def ends_in_str(x: tuple[*tuple[int | str, ...], str]) -> None: ...
+
+        def items(x: Sequence[int | str]) -> None: ...
+
+        def same(x: tuple[int, *tuple[str, ...]]) -> None: ...
+
+        with self.assertRaises(TypeError):
+            subscribed(
+                Node[tuple[int, *tuple[str, ...]], None](
+                    target=ends_in_str, wait_on_no_upstream="error"
+                )
+            )
+        for target in (items, same):
+            with self.subTest(target=target):
+                subscribed(
+                    Node[tuple[int, *tuple[str, ...]], None](
+                        target=target, wait_on_no_upstream="error"
+                    )
+                )
+
+    def test_tuples_falling_into_args_are_compared_with_its_annotation(self):
+        def sequences(a: int, *rest: Sequence[int | str]) -> None: ...
+
+        def int_tuples(a: int, *rest: tuple[int, ...]) -> None: ...
+
+        subscribed(
+            Node[int, *tuple[tuple[int, str], ...], None](
+                target=sequences, wait_on_no_upstream="error"
+            )
+        )
+        with self.assertRaises(TypeError):
+            subscribed(
+                Node[int, *tuple[tuple[int, str], ...], None](
+                    target=int_tuples, wait_on_no_upstream="error"
+                )
+            )
+
+    def test_named_tuple_declaration_uses_its_field_types(self):
+        def ints(x: tuple[int, ...]) -> None: ...
+
+        def strs(x: tuple[str, ...]) -> None: ...
+
+        subscribed(Node[Point, None](target=ints, wait_on_no_upstream="error"))
+        with self.assertRaises(TypeError):
+            subscribed(Node[Point, None](target=strs, wait_on_no_upstream="error"))
 
 
 class TestTargetParameters(unittest.TestCase):

@@ -1,12 +1,13 @@
 """Subscribe-time type compatibility, observed through ``Node.subscribe_to``."""
 
 import unittest
-from collections import Counter, OrderedDict, deque
+from collections import Counter, OrderedDict, deque, namedtuple
 from collections.abc import Callable, Iterable, Mapping, MutableSequence, Sequence
 from typing import (
     Any,
     Concatenate,
     Generic,
+    NamedTuple,
     Optional,
     ParamSpec,
     TypeVar,
@@ -112,6 +113,14 @@ class TestSubclasses(CompatTestCase):
         self.assertRejected(LabeledBox[int], Box[str])
         self.assertAccepted(list[LabeledBox[int]], list[Box[int]])
         self.assertRejected(list[LabeledBox[int]], list[Box[str]])
+
+    def test_plain_bases_are_followed_too(self):
+        self.assertAccepted(PlainSubclassOfIntBox, Box[int])
+        self.assertRejected(PlainSubclassOfIntBox, Box[str])
+
+
+class PlainSubclassOfIntBox(IntBox):
+    pass
 
 
 class Frames(list[int]):
@@ -336,6 +345,42 @@ class TestCallables(CompatTestCase):
         self.assertAccepted(Callable[[Any], int], Callable[[Any], int])
         self.assertRejected(Callable[[Any], int], Callable[[int], int])
 
+    def test_any_nested_inside_a_parameter_keeps_its_side_meaning(self):
+        # The downstream's `Any` stays a wildcard and the upstream's stays strict,
+        # even though parameters are compared in the reverse direction.
+        self.assertAccepted(Callable[[list[int]], int], Callable[[list[Any]], int])
+        self.assertRejected(Callable[[list[Any]], int], Callable[[list[int]], int])
+        self.assertAccepted(Callable[[list[Any]], int], Callable[[list[Any]], int])
+        self.assertAccepted(
+            Callable[[dict[str, int]], int], Callable[[dict[str, Any]], int]
+        )
+        self.assertRejected(
+            Callable[[dict[str, Any]], int], Callable[[dict[str, int]], int]
+        )
+
+    def test_nested_callables_flip_direction_twice(self):
+        # A callback's parameters sit in a covariant position again.
+        self.assertAccepted(
+            Callable[[Callable[[int], None]], None],
+            Callable[[Callable[[object], None]], None],
+        )
+        self.assertRejected(
+            Callable[[Callable[[object], None]], None],
+            Callable[[Callable[[int], None]], None],
+        )
+        self.assertAccepted(
+            Callable[[Callable[[Any], None]], None],
+            Callable[[Callable[[Any], None]], None],
+        )
+        self.assertAccepted(
+            Callable[[Callable[[int], None]], None],
+            Callable[[Callable[[Any], None]], None],
+        )
+        self.assertRejected(
+            Callable[[Callable[[Any], None]], None],
+            Callable[[Callable[[int], None]], None],
+        )
+
     def test_param_spec_and_concatenate_are_treated_as_ellipsis(self):
         for returns_int, returns_str in (
             (ParamSpecToInt, ParamSpecToStr),
@@ -358,6 +403,40 @@ class TestCallables(CompatTestCase):
 
 IntThenTs = tuple[int, *Ts]
 StrThenTs = tuple[str, *Ts]
+
+
+class Pair(tuple[int, str]):
+    pass
+
+
+class LabelledPair(Pair):
+    pass
+
+
+class IntPair(tuple[int, int]):
+    pass
+
+
+class Ints(tuple[int, ...]):
+    pass
+
+
+class Point(NamedTuple):
+    x: int
+    y: int
+
+
+class Labelled(NamedTuple):
+    label: str
+    value: int
+
+
+UntypedPair = namedtuple("UntypedPair", "a b")
+
+
+class Cell(NamedTuple, Generic[T]):
+    row: int
+    value: T
 
 
 class TestTuples(CompatTestCase):
@@ -419,12 +498,23 @@ class TestTuples(CompatTestCase):
             tuple[int, *tuple[str, ...], bytes], tuple[int, *tuple[str, ...]]
         )
 
-    def test_unbounded_part_counts_as_one_item_when_aligning_from_the_end(self):
-        # Matches pyright, which accepts this even though `(1,)` ends in an int.
-        self.assertAccepted(
+    def test_every_length_of_an_unbounded_upstream_must_fit(self):
+        # Stricter than pyright, which accepts the first pair even though the
+        # upstream may produce `(1,)`, whose last item is not a str.
+        self.assertRejected(
             tuple[int, *tuple[str, ...]], tuple[*tuple[int | str, ...], str]
         )
+        self.assertRejected(
+            tuple[int, *tuple[int, ...]], tuple[*tuple[int, ...], int, int]
+        )
+        self.assertRejected(tuple[str, *tuple[int, ...]], tuple[*tuple[str, ...], int])
         self.assertAccepted(tuple[int, *tuple[int, ...]], tuple[*tuple[int, ...], int])
+        self.assertAccepted(
+            tuple[int, *tuple[str, ...], str], tuple[*tuple[int | str, ...], str]
+        )
+        self.assertAccepted(
+            tuple[int, *tuple[bool, ...], int], tuple[int, *tuple[int, ...], int]
+        )
         self.assertRejected(
             tuple[int, *tuple[str, ...]], tuple[*tuple[int | str, ...], int]
         )
@@ -462,6 +552,54 @@ class TestTuples(CompatTestCase):
         self.assertAccepted(tuple[int, str], tuple)
         self.assertAccepted(tuple[int, *tuple[str, ...]], tuple)
         self.assertAccepted(tuple[()], tuple)
+
+
+class TestTupleSubclasses(CompatTestCase):
+    def test_subclass_follows_its_tuple_base(self):
+        self.assertAccepted(IntPair, tuple[int, ...])
+        self.assertAccepted(IntPair, tuple[int, int])
+        self.assertAccepted(Pair, tuple[int, str])
+        self.assertAccepted(LabelledPair, tuple[int, str])
+        self.assertRejected(Pair, tuple[int, ...])
+        self.assertRejected(LabelledPair, tuple[int, ...])
+        self.assertRejected(Pair, tuple[str, int])
+        self.assertRejected(Ints, tuple[int, int])
+        self.assertAccepted(Ints, tuple[int, ...])
+
+    def test_subclass_counts_as_union_of_its_items_against_sequences(self):
+        self.assertAccepted(IntPair, Sequence[int])
+        self.assertAccepted(Pair, Sequence[int | str])
+        self.assertRejected(Pair, Sequence[int])
+
+    def test_subclasses_are_still_compared_as_classes(self):
+        self.assertAccepted(LabelledPair, Pair)
+        self.assertRejected(Pair, LabelledPair)
+        self.assertRejected(Pair, IntPair)
+        self.assertRejected(tuple[int, str], Pair)
+
+    def test_named_tuple_uses_its_field_types(self):
+        self.assertAccepted(Point, tuple[int, int])
+        self.assertAccepted(Point, tuple[int, ...])
+        self.assertAccepted(Point, Sequence[int])
+        self.assertAccepted(Labelled, tuple[str, int])
+        self.assertRejected(Labelled, tuple[int, ...])
+        self.assertRejected(Labelled, Sequence[str])
+        self.assertRejected(Point, tuple[int, int, int])
+        self.assertAccepted(Point, Point)
+        self.assertRejected(Point, Labelled)
+
+    def test_untyped_namedtuple_has_unknown_items_but_a_fixed_length(self):
+        self.assertAccepted(UntypedPair, tuple[int, str])
+        self.assertRejected(UntypedPair, tuple[int])
+
+    def test_generic_named_tuple_substitutes_its_parameters(self):
+        self.assertAccepted(Cell[int], tuple[int, ...])
+        self.assertRejected(Cell[str], tuple[int, ...])
+        self.assertAccepted(Cell[str], tuple[int, str])
+
+    def test_subclasses_are_compared_when_nested(self):
+        self.assertAccepted(list[Point], list[tuple[int, int]])
+        self.assertRejected(list[Labelled], Sequence[tuple[int, int]])
 
 
 if __name__ == "__main__":

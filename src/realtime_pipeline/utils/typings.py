@@ -12,6 +12,7 @@ from typing import (
     cast,
     get_args,
     get_origin,
+    get_type_hints,
 )
 
 from .ndarray_types import ndarray_parts
@@ -53,152 +54,163 @@ def is_type_compatible(actual_type: object, expected_type: object) -> bool:
       An upstream ``...`` parameter list is accepted only by a downstream
       ``...``, which accepts any parameters. ``ParamSpec`` and ``Concatenate``
       count as ``...``.
-    - Tuples follow pyright, PEP 646 unpacked tuples included: fixed items
-      compare positionally, ``tuple[int, int]`` → ``tuple[int, ...]`` but not
-      the reverse, and against ``Sequence`` a tuple is the union of its items.
+    - Tuples, PEP 646 unpacked tuples included: every length the upstream may
+      have must be accepted, so fixed items compare positionally and
+      ``tuple[int, int]`` → ``tuple[int, ...]`` but not the reverse. Against
+      ``Sequence`` a tuple is the union of its items. Tuple subclasses and
+      ``NamedTuple`` compare like the ``tuple[...]`` they are built on.
     """
-    actual_type = _normalize(actual_type)
-    expected_type = _normalize(expected_type)
-    if actual_type == expected_type:
-        return True
+    return _compatible(actual_type, expected_type, upstream_is_sub=True)
 
-    if expected_type is Any or expected_type is object:
+
+def _compatible(sub: object, sup: object, upstream_is_sub: bool) -> bool:
+    """Whether ``sub`` is a subtype of ``sup``, with the upstream on the side given.
+
+    The direction flips inside a ``Callable``'s parameters, but the wildcard
+    rules belong to a side, not a direction: the downstream's ``Any`` and
+    ``TypeVar`` are wildcards and the upstream's ``Any`` is strict wherever
+    they are nested.
+    """
+    sub = _normalize(sub)
+    sup = _normalize(sup)
+    if sub == sup:
         return True
-    if isinstance(expected_type, TypeVar):
-        return _type_var_accepts(expected_type, actual_type)
-    if actual_type is Any:
+    upstream, downstream = (sub, sup) if upstream_is_sub else (sup, sub)
+
+    if downstream is Any:
+        return True
+    if sup is object:
+        return True
+    if isinstance(downstream, TypeVar):
+        bound = _type_var_bound(downstream)
+        if bound is None:
+            return True
+        sub, sup = (sub, bound) if upstream_is_sub else (bound, sup)
+        return _compatible(sub, sup, upstream_is_sub)
+    if upstream is Any:
         return False
-    if isinstance(actual_type, TypeVar):
+    if isinstance(upstream, TypeVar):
         return True
 
-    actual_origin = get_origin(actual_type)
-    expected_origin = get_origin(expected_type)
-    if _is_union_origin(actual_origin):
-        return all(is_type_compatible(m, expected_type) for m in get_args(actual_type))
-    if _is_union_origin(expected_origin):
-        return any(is_type_compatible(actual_type, m) for m in get_args(expected_type))
-    ndarray_result = _ndarray_compatible(actual_type, expected_type)
+    sub_origin = get_origin(sub)
+    sup_origin = get_origin(sup)
+    if _is_union_origin(sub_origin):
+        return all(_compatible(m, sup, upstream_is_sub) for m in get_args(sub))
+    if _is_union_origin(sup_origin):
+        return any(_compatible(sub, m, upstream_is_sub) for m in get_args(sup))
+    ndarray_result = _ndarray_compatible(sub, sup, upstream_is_sub)
     if ndarray_result is not None:
         return ndarray_result
-    if actual_origin is tuple:
-        return _tuple_compatible(actual_type, expected_type)
+    if sub_origin is tuple:
+        return _tuple_compatible(sub, sup, upstream_is_sub)
+    sub_as_tuple = _tuple_subclass_as_tuple(sub, sup)
+    if sub_as_tuple is not None:
+        return _tuple_compatible(sub_as_tuple, sup, upstream_is_sub)
 
-    actual_cls = actual_type if actual_origin is None else actual_origin
-    expected_cls = expected_type if expected_origin is None else expected_origin
-    if not (_is_class(actual_cls) and _is_class(expected_cls)):
+    sub_cls = sub if sub_origin is None else sub_origin
+    sup_cls = sup if sup_origin is None else sup_origin
+    if not (_is_class(sub_cls) and _is_class(sup_cls)):
         return False
     try:
-        if not issubclass(actual_cls, expected_cls):
+        if not issubclass(sub_cls, sup_cls):
             return False
     except TypeError:
         return False
 
-    expected_args = get_args(expected_type)
-    if not expected_args:
+    sup_args = get_args(sup)
+    if not sup_args:
         return True
-    actual_args = _args_as_base(actual_cls, get_args(actual_type), expected_cls)
-    if actual_args is None:
+    sub_args = _args_as_base(sub_cls, get_args(sub), sup_cls)
+    if sub_args is None:
         return True
-    if expected_origin is Callable:
-        return _callable_args_compatible(actual_args, expected_args)
-    return _args_compatible(actual_args, expected_args)
+    if sup_origin is Callable:
+        return _callable_args_compatible(sub_args, sup_args, upstream_is_sub)
+    return _args_compatible(sub_args, sup_args, upstream_is_sub)
 
 
 def _normalize(tp: object) -> object:
     return NoneType if tp is None else tp
 
 
-def _type_var_accepts(type_var: TypeVar, actual_type: object) -> bool:
+def _type_var_bound(type_var: TypeVar) -> object | None:
+    """What a downstream ``TypeVar`` stands for: its constraints as a union, or its bound.
+
+    ``None`` if it is unbound, a wildcard.
+    """
     if type_var.__constraints__:
-        return any(is_type_compatible(actual_type, c) for c in type_var.__constraints__)
-    if type_var.__bound__ is not None:
-        return is_type_compatible(actual_type, type_var.__bound__)
-    return True
+        return Union[type_var.__constraints__]  # noqa: UP007
+    return type_var.__bound__
 
 
 _UNKNOWN_SCALAR = TypeVar("_UNKNOWN_SCALAR")
 
 
-def _ndarray_compatible(actual_type: object, expected_type: object) -> bool | None:
+def _ndarray_compatible(sub: object, sup: object, upstream_is_sub: bool) -> bool | None:
     """Compare two numpy ndarray types by class and dtype, ignoring the shape.
 
     ``None`` if either is not an ndarray type. An undeclared dtype counts as an
     unbound ``TypeVar``: a wildcard downstream, unchecked upstream.
     """
-    expected = ndarray_parts(expected_type)
-    if expected is None:
+    sup_parts = ndarray_parts(sup)
+    if sup_parts is None:
         return None
-    actual = ndarray_parts(actual_type)
-    if actual is None:
+    sub_parts = ndarray_parts(sub)
+    if sub_parts is None:
         return None
-    (actual_cls, actual_scalar), (expected_cls, expected_scalar) = actual, expected
-    if not issubclass(actual_cls, expected_cls):
+    (sub_cls, sub_scalar), (sup_cls, sup_scalar) = sub_parts, sup_parts
+    if not issubclass(sub_cls, sup_cls):
         return False
-    return is_type_compatible(
-        _UNKNOWN_SCALAR if actual_scalar is None else actual_scalar,
-        _UNKNOWN_SCALAR if expected_scalar is None else expected_scalar,
+    return _compatible(
+        _UNKNOWN_SCALAR if sub_scalar is None else sub_scalar,
+        _UNKNOWN_SCALAR if sup_scalar is None else sup_scalar,
+        upstream_is_sub,
     )
 
 
 def _args_compatible(
-    actual_args: tuple[object, ...], expected_args: tuple[object, ...]
+    sub_args: tuple[object, ...], sup_args: tuple[object, ...], upstream_is_sub: bool
 ) -> bool:
-    if len(actual_args) != len(expected_args):
+    if len(sub_args) != len(sup_args):
         return False
     return all(
-        is_type_compatible(actual, expected)
-        for actual, expected in zip(actual_args, expected_args, strict=True)
+        _compatible(sub, sup, upstream_is_sub)
+        for sub, sup in zip(sub_args, sup_args, strict=True)
     )
 
 
 def _callable_args_compatible(
-    actual_args: tuple[object, ...], expected_args: tuple[object, ...]
+    sub_args: tuple[object, ...], sup_args: tuple[object, ...], upstream_is_sub: bool
 ) -> bool:
     """Compare the ``(params, return)`` arguments of two ``Callable`` types.
 
-    The return type is covariant and the parameters contravariant: the
-    downstream will call the function with its own parameter types, so each of
-    them must be accepted by the upstream's parameter at the same position.
+    The return type is covariant and the parameters contravariant: whoever
+    calls the ``sup`` callable passes its parameter types, so each of them must
+    be accepted by the ``sub`` callable's parameter at the same position.
 
-    A ``...`` parameter list (and an ``Any`` parameter) is a wildcard, so a downstream ``...`` accepts any
-    parameters while an upstream ``...`` is accepted only by another ``...``.
-    ``ParamSpec`` and ``Concatenate`` are treated as ``...``.
+    A ``...`` parameter list is a wildcard on the downstream side, which then
+    accepts any parameters, and strict on the upstream side, accepted only by
+    another ``...``. ``ParamSpec`` and ``Concatenate`` are treated as ``...``.
     """
-    (actual_params, actual_return), (expected_params, expected_return) = (
-        actual_args,
-        expected_args,
+    (sub_params, sub_return), (sup_params, sup_return) = sub_args, sup_args
+    if not _compatible(sub_return, sup_return, upstream_is_sub):
+        return False
+    upstream_params, downstream_params = (
+        (sub_params, sup_params) if upstream_is_sub else (sup_params, sub_params)
     )
-    if not is_type_compatible(actual_return, expected_return):
-        return False
-    if _is_gradual_params(expected_params):
+    if _is_gradual_params(downstream_params):
         return True
-    if _is_gradual_params(actual_params):
+    if _is_gradual_params(upstream_params):
         return False
-    if not isinstance(actual_params, list) or not isinstance(expected_params, list):
+    if not isinstance(sub_params, list) or not isinstance(sup_params, list):
         return False
-    actual_list = cast("list[object]", actual_params)
-    expected_list = cast("list[object]", expected_params)
-    if len(actual_list) != len(expected_list):
+    sub_list = cast("list[object]", sub_params)
+    sup_list = cast("list[object]", sup_params)
+    if len(sub_list) != len(sup_list):
         return False
     return all(
-        _param_compatible(actual, expected)
-        for actual, expected in zip(actual_list, expected_list, strict=True)
+        _compatible(sup_param, sub_param, not upstream_is_sub)
+        for sub_param, sup_param in zip(sub_list, sup_list, strict=True)
     )
-
-
-def _param_compatible(actual: object, expected: object) -> bool:
-    """Whether an upstream callable's parameter ``actual`` fits ``expected``.
-
-    The subtype check is reversed, but ``Any`` keeps its side's meaning: a
-    downstream ``Any`` is a wildcard and an upstream ``Any`` is strict, as with
-    ``...``. ``Any`` nested deeper inside a parameter is not given this
-    treatment.
-    """
-    if expected is Any:
-        return True
-    if actual is Any:
-        return False
-    return is_type_compatible(expected, actual)
 
 
 def _is_gradual_params(params: object) -> bool:
@@ -264,51 +276,121 @@ def _unpacked_inner(arg: object) -> object | None:
     return None
 
 
-def _tuple_compatible(actual_type: object, expected_type: object) -> bool:
-    """Compare a parameterised upstream tuple with a downstream type, as pyright does.
+def _tuple_compatible(sub: object, sup: object, upstream_is_sub: bool) -> bool:
+    """Compare a parameterised tuple ``sub`` with ``sup``.
 
-    Against another tuple, the upstream must have at least as many fixed items
-    as the downstream. The downstream's leading items are then matched from the
-    start and its trailing items from the end, the upstream's unbounded part
-    counting as one item; whatever is left must fit the downstream's unbounded
-    part, and must be nothing if the downstream has none. Against any other
-    class, such as ``Sequence``, the tuple counts as the union of its item types.
+    Against another tuple, every length ``sub`` may have must be accepted by
+    ``sup``. A fixed-length ``sub`` needs at least as many items as ``sup`` has
+    fixed items; the leading fixed items of ``sup`` are matched from the start,
+    its trailing ones from the end, and the rest must fit its unbounded part
+    (or be nothing if it has none). This is stricter than pyright, which lets
+    ``tuple[int, *tuple[str, ...]]`` into ``tuple[*tuple[int | str, ...], str]``
+    although ``(1,)`` does not end in a ``str``. Against any other class, such
+    as ``Sequence``, the tuple counts as the union of its item types.
     """
-    actual = _tuple_shape(actual_type)
-    if get_origin(expected_type) is not tuple:
-        if not is_type_compatible(tuple, expected_type):
+    sub_shape = _tuple_shape(sub)
+    if get_origin(sup) is not tuple:
+        if not _compatible(tuple, sup, upstream_is_sub):
             return False
-        expected_args = get_args(expected_type)
-        if not expected_args:
+        sup_args = get_args(sup)
+        if not sup_args:
             return True
-        expected_cls = get_origin(expected_type)
-        if not _is_class(expected_cls):
+        sup_cls = get_origin(sup)
+        if not _is_class(sup_cls):
             return False
-        for item in actual.entries:
-            item_args = _args_as_base(tuple, (item,), expected_cls)
-            if item_args is not None and not _args_compatible(item_args, expected_args):
+        for item in sub_shape.entries:
+            item_args = _args_as_base(tuple, (item,), sup_cls)
+            if item_args is not None and not _args_compatible(
+                item_args, sup_args, upstream_is_sub
+            ):
                 return False
         return True
 
-    expected = _tuple_shape(expected_type)
-    if expected.unbounded is None:
-        return (
-            actual.unbounded is None
-            and actual.fixed_count == expected.fixed_count
-            and _args_compatible(actual.entries, expected.entries)
-        )
-    if actual.fixed_count < expected.fixed_count:
+    sup_shape = _tuple_shape(sup)
+    if sub_shape.unbounded is None:
+        return _fixed_items_compatible(sub_shape.prefix, sup_shape, upstream_is_sub)
+    if sup_shape.unbounded is None:
         return False
-    entries = actual.entries
-    middle_end = len(entries) - len(expected.suffix)
+    # Each extra repetition of the unbounded part only adds an item that falls
+    # into the unbounded part of ``sup``, so the lengths up to the point where
+    # one repetition is left between the fixed items of ``sup`` cover them all.
+    return all(
+        _fixed_items_compatible(
+            sub_shape.prefix + sub_shape.unbounded * repeat + sub_shape.suffix,
+            sup_shape,
+            upstream_is_sub,
+        )
+        for repeat in range(sup_shape.fixed_count + 2)
+    )
+
+
+def _fixed_items_compatible(
+    items: tuple[object, ...], sup: _TupleShape, upstream_is_sub: bool
+) -> bool:
+    """Whether a tuple of exactly ``items`` fits the tuple shape ``sup``."""
+    if sup.unbounded is None:
+        return _args_compatible(items, sup.prefix, upstream_is_sub)
+    if len(items) < sup.fixed_count:
+        return False
+    middle_end = len(items) - len(sup.suffix)
     return (
-        _args_compatible(entries[: len(expected.prefix)], expected.prefix)
-        and _args_compatible(entries[middle_end:], expected.suffix)
+        _args_compatible(items[: len(sup.prefix)], sup.prefix, upstream_is_sub)
+        and _args_compatible(items[middle_end:], sup.suffix, upstream_is_sub)
         and all(
-            is_type_compatible(item, expected.unbounded[0])
-            for item in entries[len(expected.prefix) : middle_end]
+            _compatible(item, sup.unbounded[0], upstream_is_sub)
+            for item in items[len(sup.prefix) : middle_end]
         )
     )
+
+
+def _tuple_subclass_as_tuple(sub: object, sup: object) -> object | None:
+    """The ``tuple[...]`` that a tuple subclass ``sub`` is, when comparing it with ``sup``.
+
+    Only when ``sup`` is ``tuple`` or one of its bases, such as ``Sequence``;
+    another tuple subclass is compared as a class. A ``NamedTuple`` has its
+    field types, any other subclass the arguments of its ``tuple`` base.
+    ``None`` if ``sub`` is not a tuple subclass or its items are unknown.
+    """
+    sub_origin = get_origin(sub)
+    sub_cls = sub if sub_origin is None else sub_origin
+    sup_origin = get_origin(sup)
+    sup_cls = sup if sup_origin is None else sup_origin
+    if not (_is_class(sub_cls) and _is_class(sup_cls)):
+        return None
+    try:
+        if (
+            sub_cls is tuple
+            or not issubclass(sub_cls, tuple)
+            or not issubclass(tuple, sup_cls)
+        ):
+            return None
+    except TypeError:
+        return None
+    # Undo the narrowing to ``type[tuple[Unknown, ...]]`` by ``issubclass``.
+    sub_cls = cast("type", sub_cls)
+    sub_args = get_args(sub)
+    fields: object = getattr(sub_cls, "_fields", None)
+    if isinstance(fields, tuple):
+        try:
+            hints = get_type_hints(sub_cls)
+        except Exception:  # noqa: BLE001  # unresolvable annotations are unknown
+            hints = {}
+        params: tuple[object, ...] = getattr(sub_cls, "__parameters__", ())
+        mapping = (
+            dict(zip(params, sub_args, strict=True))
+            if len(params) == len(sub_args)
+            else {}
+        )
+        items = tuple(
+            _substitute(hints.get(field, _UNKNOWN), mapping)
+            for field in cast("tuple[str, ...]", fields)
+        )
+    else:
+        found = _args_as_base(sub_cls, sub_args, tuple)
+        if found is None:
+            return None
+        items = found
+    return tuple[items]
 
 
 def _args_as_base(
@@ -324,7 +406,7 @@ def _args_as_base(
     params, orig_bases = _generic_bases(cls)
     mapping = dict(zip(params, args, strict=False)) if len(params) == len(args) else {}
     for orig_base in orig_bases:
-        base_cls = get_origin(orig_base)
+        base_cls = orig_base if _is_class(orig_base) else get_origin(orig_base)
         if not _is_class(base_cls):
             continue
         try:

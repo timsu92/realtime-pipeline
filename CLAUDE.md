@@ -35,7 +35,7 @@ The public API is `Node` (`src/realtime_pipeline/realtime_pipeline.py`) plus the
 - `run()` loops `_before_target` → `target(*datas)` → `_after_target`. Subclasses may override `run` instead of passing `target`.
 - `_get_from_upstream` does **time alignment**: take the minimum of every upstream's latest timestamp, pick each upstream's nearest timestamp to it, and accept only if all lie within `acceptable_time_bias`; otherwise wait for any upstream's new data and retry. The result is stored under that aligned timestamp.
 - `_after_target` stores the result, signals `_new_data_available`, then `_cleanup_old_data` drops everything at or below the slowest downstream's position. Data dropped without ever being handed out counts as **discarded**. `_give_data` pushes the "used" mark *before* advancing the downstream position; cleanup relies on that order to classify data correctly.
-- `wait_on_no_upstream` decides what a node with missing upstreams or no data does (`True`/`"warn_once"`/`"warn_always"` wait, `"ignore"` calls `target()` with no args at `time.time()`, `"error"` raises). Leaving it `None` is deprecated and behaves as `"error"`; source nodes typically use `"ignore"`.
+- `wait_on_no_upstream` decides what a node with missing upstreams or no data does (`True`/`"warn_once"`/`"warn_always"` wait, `"ignore"` passes the `MISSING` sentinel for every empty slot, all of them at `time.time()` when no upstream is present, `"error"` raises). Leaving it `None` is deprecated and behaves as `"error"`; source nodes typically use `"ignore"`.
 
 ### Type checking from generic parameters
 

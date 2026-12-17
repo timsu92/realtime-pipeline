@@ -116,11 +116,9 @@ def _compatible(sub: object, sup: object, upstream_is_sub: bool, promote: bool) 
         if not _is_union_origin(get_origin(downstream)):
             return False
         return any(
-            _compatible(
-                *((sub, member) if upstream_is_sub else (member, sup)),
-                upstream_is_sub,
-                promote,
-            )
+            _compatible(sub, member, upstream_is_sub, promote)
+            if upstream_is_sub
+            else _compatible(member, sup, upstream_is_sub, promote)
             for member in get_args(downstream)
         )
     if isinstance(upstream, TypeVar):

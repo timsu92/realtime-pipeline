@@ -13,6 +13,7 @@ from typing import (
     get_origin,
 )
 
+from .ndarray_types import ndarray_parts
 from .typeshed_bases import GenericBases, typeshed_generic_bases
 
 
@@ -72,6 +73,9 @@ def is_type_compatible(actual_type: object, expected_type: object) -> bool:
         return all(is_type_compatible(m, expected_type) for m in get_args(actual_type))
     if _is_union_origin(expected_origin):
         return any(is_type_compatible(actual_type, m) for m in get_args(expected_type))
+    ndarray_result = _ndarray_compatible(actual_type, expected_type)
+    if ndarray_result is not None:
+        return ndarray_result
 
     actual_cls = actual_type if actual_origin is None else actual_origin
     expected_cls = expected_type if expected_origin is None else expected_origin
@@ -104,6 +108,30 @@ def _type_var_accepts(type_var: TypeVar, actual_type: object) -> bool:
     if type_var.__bound__ is not None:
         return is_type_compatible(actual_type, type_var.__bound__)
     return True
+
+
+_UNKNOWN_SCALAR = TypeVar("_UNKNOWN_SCALAR")
+
+
+def _ndarray_compatible(actual_type: object, expected_type: object) -> bool | None:
+    """Compare two numpy ndarray types by class and dtype, ignoring the shape.
+
+    ``None`` if either is not an ndarray type. An undeclared dtype counts as an
+    unbound ``TypeVar``: a wildcard downstream, unchecked upstream.
+    """
+    expected = ndarray_parts(expected_type)
+    if expected is None:
+        return None
+    actual = ndarray_parts(actual_type)
+    if actual is None:
+        return None
+    (actual_cls, actual_scalar), (expected_cls, expected_scalar) = actual, expected
+    if not issubclass(actual_cls, expected_cls):
+        return False
+    return is_type_compatible(
+        _UNKNOWN_SCALAR if actual_scalar is None else actual_scalar,
+        _UNKNOWN_SCALAR if expected_scalar is None else expected_scalar,
+    )
 
 
 def _args_compatible(

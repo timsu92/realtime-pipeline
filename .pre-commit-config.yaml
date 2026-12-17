@@ -23,3 +23,12 @@ repos:
         stages:
           - pre-push
 
+  - repo: local
+    hooks:
+      # Fails when it rewrites the stub; re-add the stub and commit again.
+      - id: gen-stub
+        name: regenerate realtime_pipeline.pyi
+        entry: uv run python scripts/gen_stub.py
+        language: system
+        files: ^(src/realtime_pipeline/realtime_pipeline\.pyi?|scripts/gen_stub\.py)$
+        pass_filenames: false

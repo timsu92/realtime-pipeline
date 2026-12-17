@@ -11,7 +11,7 @@ from bisect import bisect
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import TracebackType
-from typing import IO, TYPE_CHECKING, Any, Protocol
+from typing import IO, TYPE_CHECKING, Any, Protocol, Self
 
 try:
     from rich.progress import BarColumn, Progress, TaskID, TextColumn
@@ -282,17 +282,17 @@ class ProgressManager:
                 self._csv_file.close()
             self._csv_file = self._csv_writer = None
 
-    def start(self):
+    def start(self) -> None:
         """Start the progress display."""
         self._open_csv()  # first, so that a refused file leaves the display off
         self._start_time = time.time()
         self._progress.start()
 
-    def __enter__(self):
+    def __enter__(self) -> Self:
         self.start()
         return self
 
-    def stop(self):
+    def stop(self) -> None:
         """Stop the progress display."""
         self._progress.stop()
         self._close_csv()
@@ -302,7 +302,7 @@ class ProgressManager:
         return self._progress.live.is_started
 
     @started.setter
-    def started(self, value: bool):
+    def started(self, value: bool) -> None:
         current_state = self.started
         if value and not current_state:
             self.start()
@@ -314,5 +314,5 @@ class ProgressManager:
         exc_type: type[BaseException] | None,
         exc_val: BaseException | None,
         exc_tb: TracebackType | None,
-    ):
+    ) -> None:
         self.stop()

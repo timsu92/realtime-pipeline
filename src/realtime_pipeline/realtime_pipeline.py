@@ -1,3 +1,4 @@
+import copy
 import heapq
 import inspect
 import logging
@@ -254,6 +255,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: WaitPolicy | None = None,  # for deprecation in the future
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None:
         """A processing node in the realtime data pipeline.
 
@@ -307,6 +310,12 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
                 - Use the most appropriate policy for your pipeline semantics (e.g. "ignore" for best-effort or "error" for strict guarantees).
             check_upstream_types ("all" | "first" | "off"): How to check upstream types, both when subscribing (the upstream node's declared output type against this node's expected upstream types) and at runtime (each received datum). "all" checks every item of collections at runtime, "first" only the first item, and "off" disables both checks. Defaults to "first". `True` and `False` are aliases of "first" and "off", deprecated since 1.0.0.
             check_downstream_type ("all" | "first" | "off"): How to check, at runtime, that the data this node produces matches its declared downstream type. Same values as `check_upstream_types`. Defaults to "off".
+            copy_from_upstream (bool): Whether to `copy.deepcopy` every datum received from an upstream before passing it to the target. Defaults to False.
+                A node hands the very object it produced to every downstream, so a target that mutates its input (`data.append(...)`, writing into an array) changes the upstream's stored data and what the upstream's other downstreams receive. Type checking does not guard against this: a `list[bool]` upstream feeds a `list[int]` slot, and a `list[int]` upstream a `list[float]` slot, so a target may even put items of the wrong type into a list other nodes read as `list[bool]` or `list[int]`.
+                Enable it on a node whose target mutates its input, so the mutations stay inside this node. The cost is one deep copy per received datum, in time and memory, which for large data such as images can exceed the target's own work.
+                Parameter defaults that fill empty slots under "ignore" are not copied. The runtime check of `check_upstream_types` sees the copy, which is what the target receives. If the upstream also has `copy_for_downstream`, the datum is copied once, not twice.
+            copy_for_downstream (bool): Whether to `copy.deepcopy` this node's output every time it is handed to a downstream, so each downstream receives its own copy. Defaults to False.
+                Enable it on a node whose downstreams mutate their input, instead of `copy_from_upstream` on each of them. The cost is one deep copy per downstream per datum handed out. Data dropped before any downstream takes it is never copied.
         """
         if target is not None:
             check_target_parameters(target)
@@ -357,6 +366,10 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         else:
             self.wait_on_no_upstream = wait_on_no_upstream
         self.__warn_no_upstream_shown = False
+        # Read for every datum handed out, without a lock: a change applies from
+        # the next hand-out.
+        self.copy_from_upstream: bool = copy_from_upstream
+        self.copy_for_downstream: bool = copy_for_downstream
 
         # job
         self.target: Callable[[*UpstreamT], DownstreamT] | None = target
@@ -459,7 +472,10 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
 
         Types are compared recursively with subtype rules, so nested parameters must
         match (`list[int]` does not feed `list[str]`) and subclasses are accepted
-        (`bool` feeds `int`, `list[bool]` feeds `list[int]`). A downstream may
+        (`bool` feeds `int`, `list[bool]` feeds `list[int]`). Numeric promotion is
+        accepted wherever a subclass is (`int` feeds `float`, `list[int]` feeds
+        `list[float]`, and `int` or `float` feeds `complex`), except in ndarray
+        dtypes. A downstream may
         accept anything with `Any`, `object`, an unbound `TypeVar` or a bare
         generic such as `list`, also at a single position as in `dict[str, Any]`.
         An upstream that declares `Any` is accepted only where the downstream
@@ -475,6 +491,12 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         - `type(x) is int` is false for a bool, and `functools.singledispatch`
           picks a `bool` registration over an `int` one
         - subtracting NumPy bool arrays raises `TypeError`
+
+        Upstream and downstream share the data object, so a target that mutates a
+        `list[bool]` it received as `list[int]` (or a `list[int]` as `list[float]`)
+        can put items of the wrong type into the upstream's data. Enable
+        `copy_from_upstream` on this node, or `copy_for_downstream` on the
+        upstream, to give the target its own copy.
 
         Raises:
             ValueError: If upstream node is already subscribed, if `position` points
@@ -641,6 +663,10 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         with self._used_data_time_lock:
             heapq.heappush(self._used_data_time, timestamp)
         self._last_downstream_gots[subscriber] = timestamp
+        # Copied here rather than by the subscriber, so the two options together
+        # copy once. The subscriber's runtime type check therefore sees the copy.
+        if self.copy_for_downstream or subscriber.copy_from_upstream:
+            return copy.deepcopy(data)
         return data
 
     def _get_from_upstream(self) -> tuple[tuple[*UpstreamT], Timestamp]:

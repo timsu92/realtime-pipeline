@@ -55,10 +55,10 @@ def is_type_compatible(actual_type: object, expected_type: object) -> bool:
     - Unions: every member of an upstream union must be accepted by the
       downstream, and a downstream union accepts what any of its members accepts.
     - Numeric promotion as in PEP 484: `int` (`bool` included) is accepted
-      as `float` and `int` or `float` as `complex`, also nested, except
-      under an invariant type parameter (`list[int]` → `list[float]` is
-      rejected, `Sequence[int]` → `Sequence[float]` accepted) and in an
-      ndarray dtype.
+      as `float` and `int` or `float` as `complex`. It is accepted wherever a
+      subclass is, nested and under invariant type parameters included
+      (`list[int]` → `list[float]`, like `list[bool]` → `list[int]`), except
+      in an ndarray dtype.
     - Classes: subclasses are accepted (`bool` → `int`). Type parameters are
       followed up the upstream's base chain through `__orig_bases__`, and for
       stdlib classes through typeshed (`list[int]` → `Sequence[int]`); when
@@ -91,7 +91,8 @@ def _compatible(sub: object, sup: object, upstream_is_sub: bool, promote: bool) 
     The direction flips inside a `Callable`'s parameters, but the wildcard
     rules belong to a side, not a direction: the downstream's `Any` and
     `TypeVar` are wildcards and the upstream's `Any` is strict wherever
-    they are nested.
+    they are nested. `promote` allows numeric promotion; it is off only in an
+    ndarray dtype.
     """
     sub = _normalize(sub)
     sup = _normalize(sup)
@@ -179,7 +180,7 @@ def _compatible(sub: object, sup: object, upstream_is_sub: bool, promote: bool) 
         return True
     if sup_origin is Callable:
         return _callable_args_compatible(sub_args, sup_args, upstream_is_sub, promote)
-    return _class_args_compatible(sub_args, sup_args, sup_cls, upstream_is_sub, promote)
+    return _args_compatible(sub_args, sup_args, upstream_is_sub, promote)
 
 
 def _protocol_compatible(
@@ -415,36 +416,6 @@ def _args_compatible(
     )
 
 
-def _class_args_compatible(
-    sub_args: tuple[object, ...],
-    sup_args: tuple[object, ...],
-    sup_cls: type,
-    upstream_is_sub: bool,
-    promote: bool,
-) -> bool:
-    """Compare the type arguments of two classes, as those of `sup_cls`.
-
-    Numeric promotion stays on only for the covariant parameters of
-    `sup_cls`: `Sequence[int]` → `Sequence[float]` but not
-    `list[int]` → `list[float]`, as a `list[float]` may be given floats.
-    """
-    if len(sub_args) != len(sup_args):
-        return False
-    covariant = _covariant_params(sup_cls)
-    return all(
-        _compatible(
-            sub, sup, upstream_is_sub, promote and i < len(covariant) and covariant[i]
-        )
-        for i, (sub, sup) in enumerate(zip(sub_args, sup_args, strict=True))
-    )
-
-
-def _covariant_params(cls: type) -> tuple[bool, ...]:
-    """Which type parameters of `cls` are declared covariant."""
-    params, _ = _generic_bases(cls)
-    return tuple(isinstance(p, TypeVar) and p.__covariant__ for p in params)
-
-
 def _callable_args_compatible(
     sub_args: tuple[object, ...],
     sup_args: tuple[object, ...],
@@ -517,8 +488,8 @@ def _tuple_compatible(
             return False
         for item in sub_shape.entries:
             item_args = _args_as_base(tuple, (item,), sup_cls)
-            if item_args is not None and not _class_args_compatible(
-                item_args, sup_args, sup_cls, upstream_is_sub, promote
+            if item_args is not None and not _args_compatible(
+                item_args, sup_args, upstream_is_sub, promote
             ):
                 return False
         return True

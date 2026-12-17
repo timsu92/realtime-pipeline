@@ -710,13 +710,22 @@ class TestNumericPromotion(CompatTestCase):
         self.assertAccepted(Mapping[str, int], Mapping[str, float])
         self.assertAccepted(Box2[int], Box2[float])
 
-    def test_invariant_containers_do_not_promote(self):
-        self.assertRejected(list[int], list[float])
-        self.assertRejected(dict[str, int], dict[str, float])
-        self.assertRejected(Mapping[int, str], Mapping[float, str])
-        self.assertRejected(Box[int], Box[float])
-        self.assertRejected(list[Sequence[int]], list[Sequence[float]])
-        self.assertRejected(Sequence[list[int]], Sequence[list[float]])
+    def test_invariant_containers_promote_like_they_accept_subclasses(self):
+        # `list[bool]` → `list[int]` is accepted, so `list[int]` → `list[float]` is too.
+        self.assertAccepted(list[bool], list[int])
+        self.assertAccepted(list[int], list[float])
+        self.assertAccepted(list[bool], list[complex])
+        self.assertAccepted(dict[str, int], dict[str, float])
+        self.assertAccepted(Mapping[int, str], Mapping[float, str])
+        self.assertAccepted(Box[int], Box[float])
+        self.assertAccepted(list[Sequence[int]], list[Sequence[float]])
+        self.assertAccepted(Sequence[list[int]], Sequence[list[float]])
+        self.assertAccepted(list[Callable[[float], None]], list[Callable[[int], None]])
+
+    def test_promotion_inside_invariant_containers_is_still_one_way(self):
+        self.assertRejected(list[float], list[int])
+        self.assertRejected(dict[str, complex], dict[str, float])
+        self.assertRejected(list[Callable[[int], None]], list[Callable[[float], None]])
 
 
 class TestAnnotated(CompatTestCase):

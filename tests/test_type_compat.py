@@ -23,7 +23,7 @@ from typing import (
 )
 
 from realtime_pipeline import Node
-from tests.test_pep646_runtime import UpstreamCheckCase
+from tests.harness import UpstreamCheckCase
 
 T = TypeVar("T")
 P = ParamSpec("P")

@@ -7,7 +7,7 @@ from typing import Any, NoReturn
 
 import realtime_pipeline
 from realtime_pipeline import MISSING, Missing, Node
-from tests.test_slot_assignment import Recorder, Run, received, src
+from tests.harness import Recorder, Run, received, source
 
 
 class TestSentinel(unittest.TestCase):
@@ -78,7 +78,7 @@ class TestSomeSlotsEmpty(unittest.TestCase):
         node = Node[int | Missing, str | Missing, None](
             target=recorder.fixed(2), wait_on_no_upstream="ignore"
         )
-        node.subscribe_to(src(int, 1))
+        node.subscribe_to(source(int, 1))
         self.assertEqual(received(node, recorder), (1, MISSING))
 
     def test_hole_receives_missing_in_its_position(self):
@@ -86,9 +86,9 @@ class TestSomeSlotsEmpty(unittest.TestCase):
         node = Node[int | Missing, str | Missing, None](
             target=recorder.fixed(2), wait_on_no_upstream="ignore"
         )
-        first = src(int, 1)
+        first = source(int, 1)
         node.subscribe_to(first)
-        node.subscribe_to(src(str, "a"))
+        node.subscribe_to(source(str, "a"))
         node.unsubscribe_from(first)
         self.assertEqual(received(node, recorder), (MISSING, "a"))
 
@@ -119,7 +119,7 @@ class TestSomeSlotsEmpty(unittest.TestCase):
                     wait_on_no_upstream="ignore",
                 )
                 for tp, value in upstreams:
-                    node.subscribe_to(src(tp, value))
+                    node.subscribe_to(source(tp, value))
                 self.assertEqual(received(node, recorder), expected)
 
     def test_upstream_producing_none_is_not_missing(self):
@@ -127,7 +127,7 @@ class TestSomeSlotsEmpty(unittest.TestCase):
         node = Node[None | Missing, None | Missing, None](
             target=recorder.fixed(2), wait_on_no_upstream="ignore"
         )
-        node.subscribe_to(src(type(None), None))
+        node.subscribe_to(source(type(None), None))
         self.assertEqual(received(node, recorder), (None, MISSING))
 
     def test_time_alignment_runs_among_present_upstreams_only(self):
@@ -137,7 +137,7 @@ class TestSomeSlotsEmpty(unittest.TestCase):
             wait_on_no_upstream="ignore",
             acceptable_time_bias=0.001,
         )
-        node.subscribe_to(src(int, 1))
+        node.subscribe_to(source(int, 1))
         self.assertEqual(received(node, recorder), (1, MISSING))
 
 
@@ -178,7 +178,7 @@ class TestSilentUpstreams(unittest.TestCase):
         node = Node[int | Missing, int | Missing, None](
             target=recorder.fixed(2), wait_on_no_upstream="ignore"
         )
-        producing, quiet = src(int, 1), silent(int)
+        producing, quiet = source(int, 1), silent(int)
         node.subscribe_to(producing)
         node.subscribe_to(quiet)
         self.assertEqual(self.run_with(node, recorder, producing, quiet), (1, MISSING))
@@ -188,7 +188,7 @@ class TestSilentUpstreams(unittest.TestCase):
         node = Node[int | Missing, int | Missing, None](
             target=recorder.fixed(2), wait_on_no_upstream="ignore"
         )
-        quiet, producing = silent(int), src(int, 2)
+        quiet, producing = silent(int), source(int, 2)
         node.subscribe_to(quiet)
         node.subscribe_to(producing)
         self.assertEqual(self.run_with(node, recorder, producing, quiet), (MISSING, 2))
@@ -200,7 +200,7 @@ class TestSilentUpstreams(unittest.TestCase):
             recorder(a, b)
 
         node = Node(target=target, wait_on_no_upstream="ignore")
-        producing, quiet = src(int, 1), silent(str)
+        producing, quiet = source(int, 1), silent(str)
         node.subscribe_to(producing)
         node.subscribe_to(quiet)
         self.assertEqual(self.run_with(node, recorder, producing, quiet), (1, "b"))
@@ -210,7 +210,7 @@ class TestSilentUpstreams(unittest.TestCase):
         node = Node[int | Missing, *tuple[str | Missing, ...], None](
             target=recorder, wait_on_no_upstream="ignore"
         )
-        first, quiet, second = src(int, 1), silent(str), src(str, "a")
+        first, quiet, second = source(int, 1), silent(str), source(str, "a")
         for up in (first, quiet, second):
             node.subscribe_to(up)
         with Run(quiet) as run:
@@ -226,9 +226,7 @@ class TestRuntimeCheck(unittest.TestCase):
         self, node: Node[*tuple[Any, ...], Any], recorder: Recorder
     ) -> list[BaseException]:
         with Run(node) as run:
-            deadline = time.monotonic() + 2.0
-            while time.monotonic() < deadline and not (recorder.calls or run.errors):
-                time.sleep(0.01)
+            run.wait_for(recorder)
         return run.errors
 
     def test_plain_slot_rejects_missing(self):
@@ -281,7 +279,7 @@ class TestTargetDefaults(unittest.TestCase):
             recorder(a, b)
 
         node = Node(target=target, wait_on_no_upstream="ignore")
-        node.subscribe_to(src(int, 1))
+        node.subscribe_to(source(int, 1))
         self.assertEqual(received(node, recorder), (1, "b"))
 
     def test_slot_without_a_default_still_receives_missing(self):
@@ -300,9 +298,9 @@ class TestTargetDefaults(unittest.TestCase):
             recorder(a, b)
 
         node = Node(target=target, wait_on_no_upstream="ignore")
-        first = src(int, 1)
+        first = source(int, 1)
         node.subscribe_to(first)
-        node.subscribe_to(src(str, "a"))
+        node.subscribe_to(source(str, "a"))
         node.unsubscribe_from(first)
         self.assertEqual(received(node, recorder), (0, "a"))
 
@@ -340,7 +338,7 @@ class TestTargetDefaults(unittest.TestCase):
                     called.set()
 
         node = Sub(wait_on_no_upstream="ignore")
-        upstream = src(int, 1)
+        upstream = source(int, 1)
         node.subscribe_to(upstream)
         with Run(node, upstream):
             called.wait(2.0)
@@ -355,7 +353,7 @@ class TestOtherPoliciesNeverPassMissing(unittest.TestCase):
                 node = Node[int | Missing, str | Missing, None](
                     target=recorder.fixed(2), wait_on_no_upstream=policy
                 )
-                upstream = src(int, 1)
+                upstream = source(int, 1)
                 node.subscribe_to(upstream)
                 with Run(node, upstream):
                     called = recorder.called.wait(0.3)
@@ -366,7 +364,7 @@ class TestOtherPoliciesNeverPassMissing(unittest.TestCase):
         node = Node[int | Missing, str | Missing, None](
             target=recorder.fixed(2), wait_on_no_upstream="error"
         )
-        node.subscribe_to(src(int, 1))
+        node.subscribe_to(source(int, 1))
         with Run(node) as run:
             run.failed.wait(2.0)
         self.assertEqual(recorder.calls, [])

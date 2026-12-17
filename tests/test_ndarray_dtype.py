@@ -11,7 +11,7 @@ import numpy as np
 from numpy.typing import NDArray
 from typing_extensions import TypeAliasType
 
-from tests.test_pep646_runtime import run_upstream_check
+from tests.harness import run_upstream_check
 from tests.test_type_compat import CompatTestCase
 
 ScalarT = TypeVar("ScalarT", bound=np.generic)
@@ -163,7 +163,7 @@ class TestWithoutNumpy(unittest.TestCase):
         script = textwrap.dedent("""
             import sys
             sys.modules["numpy"] = None  # makes `import numpy` raise ImportError
-            from tests.test_pep646_runtime import run_upstream_check
+            from tests.harness import run_upstream_check
             from tests.test_type_compat import connect
             connect(list[int], list[int])
             run = run_upstream_check([1, 2], list[int], check_upstream_types="all")

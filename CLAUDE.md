@@ -16,7 +16,7 @@ uv run pyright                                   # strict check of tests/typing_
 uv run stubtest --allowlist scripts/stubtest_allowlist.txt realtime_pipeline.realtime_pipeline
 ```
 
-Tests use `unittest` (no pytest) and spawn real threads; the suite takes ~15 s. `Node` threads cannot be stopped, so every harness that starts nodes parks them when it is done (`tests/parking.py`): leftover nodes that keep producing and type-checking data starve the timing-sensitive tests on CI's 2-core runners.
+Tests use `unittest` (no pytest) and spawn real threads; the suite takes ~15 s. `Node` threads cannot be stopped, so every test that starts nodes parks them when it is done: leftover nodes that keep producing and type-checking data starve the timing-sensitive tests on CI's 2-core runners. `tests/harness.py` has the shared sources, recorder and runs (`Run`, `PipelineRun`, `received`) that do this; start nodes through them.
 
 The CI `typing` job runs the last three commands. `pyright` covers only the fixtures, which pin what users see in their IDE (see `tests/typing_fixtures/README.md`); `src/` is also kept clean under strict mode (`uv run pyright src`, stub included).
 

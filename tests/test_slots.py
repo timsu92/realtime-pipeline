@@ -2,16 +2,16 @@
 
 import functools
 import threading
-import time
 import unittest
 from collections.abc import Sequence
 from typing import Any, NamedTuple, Unpack
 
 from realtime_pipeline import Node
-from tests.parking import park
+from tests.harness import PipelineRun
 
 
-def source(output_type: Any) -> Node[*tuple[Any, ...], Any]:
+def declaring(output_type: Any) -> Node[*tuple[Any, ...], Any]:
+    """An upstream that declares `output_type` and is never started."""
     return Node[output_type](wait_on_no_upstream="ignore")
 
 
@@ -21,25 +21,25 @@ class TestSlotsFromTargetSignature(unittest.TestCase):
 
         node = Node(target=target, wait_on_no_upstream="error")
         with self.assertRaises(TypeError):
-            node.subscribe_to(source(int))
-        node.subscribe_to(source(str))
+            node.subscribe_to(declaring(int))
+        node.subscribe_to(declaring(str))
 
     def test_lambda_parameters_are_unknown_and_accept_anything(self):
         node = Node(target=lambda x: x, wait_on_no_upstream="error")
-        node.subscribe_to(source(int))
+        node.subscribe_to(declaring(int))
 
     def test_unknown_slot_accepts_an_upstream_declaring_any(self):
         # An explicit `Any` is accepted only by a wildcard, but unknown is not `Any`.
         node = Node(target=lambda x: x, wait_on_no_upstream="error")
-        node.subscribe_to(source(Any))
+        node.subscribe_to(declaring(Any))
 
     def test_variadic_parameter_is_checked_at_subscribe(self):
         def target(*xs: str) -> None: ...
 
         node = Node(target=target, wait_on_no_upstream="error")
         with self.assertRaises(TypeError):
-            node.subscribe_to(source(int))
-        node.subscribe_to(source(str))
+            node.subscribe_to(declaring(int))
+        node.subscribe_to(declaring(str))
 
     def test_partial_and_callable_instance_annotations_are_checked(self):
         def scale(factor: int, x: str) -> None: ...
@@ -51,15 +51,15 @@ class TestSlotsFromTargetSignature(unittest.TestCase):
             with self.subTest(target=target):
                 node = Node(target=target, wait_on_no_upstream="error")
                 with self.assertRaises(TypeError):
-                    node.subscribe_to(source(int))
-                node.subscribe_to(source(str))
+                    node.subscribe_to(declaring(int))
+                node.subscribe_to(declaring(str))
 
     def test_annotation_written_as_string_is_resolved(self):
         def target(x: "str") -> None: ...
 
         node = Node(target=target, wait_on_no_upstream="error")
         with self.assertRaises(TypeError):
-            node.subscribe_to(source(int))
+            node.subscribe_to(declaring(int))
 
     def test_parameters_with_defaults_and_positional_only_are_slots(self):
         # Two slots are declared, so a target with three positional parameters
@@ -102,12 +102,12 @@ class TestUntypedNode(unittest.TestCase):
                 pass
 
         node = Untyped(wait_on_no_upstream="error")
-        node.subscribe_to(source(int))
-        node.subscribe_to(source(str))
+        node.subscribe_to(declaring(int))
+        node.subscribe_to(declaring(str))
 
     def test_unreadable_signature_skips_checks(self):
         node = Node(target=print, wait_on_no_upstream="error")
-        node.subscribe_to(source(int))
+        node.subscribe_to(declaring(int))
 
 
 class TestDeclarationsMustAgree(unittest.TestCase):
@@ -116,7 +116,7 @@ class TestDeclarationsMustAgree(unittest.TestCase):
 
         node = Node[int, None](target=target, wait_on_no_upstream="error")
         with self.assertRaises(TypeError):
-            node.subscribe_to(source(int))
+            node.subscribe_to(declaring(int))
 
     def test_conflicting_types_raise_at_run(self):
         def target(x: str) -> None: ...
@@ -142,7 +142,7 @@ class TestDeclarationsMustAgree(unittest.TestCase):
             target=target, wait_on_no_upstream=True, check_upstream_types="off"
         )
         with self.assertRaises(TypeError):
-            node.subscribe_to(source(int))
+            node.subscribe_to(declaring(int))
 
     def test_target_accepting_a_supertype_agrees(self):
         def target(x: object) -> None: ...
@@ -327,39 +327,8 @@ def run_once(
 
     Returns the exceptions raised in the nodes' threads and what the recorder received.
     """
-    errors: list[BaseException] = []
-    received: list[Any] = []
-    done = threading.Event()
-
-    def produce() -> Any:
-        time.sleep(0.01)
-        return value
-
-    def record(datum: Any) -> None:
-        received.append(datum)
-        done.set()
-
-    original_hook = threading.excepthook
-
-    def hook(args: threading.ExceptHookArgs) -> None:
-        if args.exc_value is not None:
-            errors.append(args.exc_value)
-            done.set()
-
-    nodes = [
-        Node(target=produce, wait_on_no_upstream="ignore"),
-        node,
-        Node(target=record, wait_on_no_upstream=True),
-    ]
-    threading.excepthook = hook
-    try:
-        node.subscribe_to(nodes[0])
-        nodes[2].subscribe_to(node)
-        for n in nodes:
-            n.daemon = True
-            n.start()
-        done.wait(2.0)
-    finally:
-        threading.excepthook = original_hook
-        park(*nodes)
-    return errors, received
+    run = PipelineRun(
+        value,
+        lambda record: [node, Node(target=record, wait_on_no_upstream=True)],
+    ).run()
+    return run.errors, run.received

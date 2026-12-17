@@ -4,12 +4,11 @@ pyright rejects a `*args` target for trailing fixed slots (see the #106 notes),
 hence the `reportArgumentType` ignores on such targets.
 """
 
-import time
 import unittest
 from typing import Unpack
 
 from realtime_pipeline import MISSING, Missing, Node
-from tests.test_slot_assignment import AnyNode, Recorder, Run, received, src
+from tests.harness import AnyNode, Recorder, Run, received, source
 
 
 class Fan(Node[int, *tuple[str, ...], str, int, None]):
@@ -19,7 +18,7 @@ class Fan(Node[int, *tuple[str, ...], str, int, None]):
 class TestDeclarations(unittest.TestCase):
     def subscribe_worked_example(self, node: AnyNode) -> None:
         for tp, value in ((int, 1), (str, "a"), (str, "b"), (int, 2)):
-            node.subscribe_to(src(tp, value))
+            node.subscribe_to(source(tp, value))
 
     def test_subclass_bases_declare_the_variadic_part(self):
         recorder = Recorder()
@@ -29,11 +28,11 @@ class TestDeclarations(unittest.TestCase):
 
     def test_subclass_bases_check_types_at_subscribe(self):
         node = Fan(target=Recorder(), wait_on_no_upstream=True)  # pyright: ignore[reportArgumentType]
-        node.subscribe_to(src(int))
-        node.subscribe_to(src(str))
-        node.subscribe_to(src(int))
+        node.subscribe_to(source(int))
+        node.subscribe_to(source(str))
+        node.subscribe_to(source(int))
         with self.assertRaises(TypeError):
-            node.subscribe_to(src(str))
+            node.subscribe_to(source(str))
 
     def test_unpack_spelling_behaves_like_star(self):
         recorder = Recorder()
@@ -51,11 +50,11 @@ class TestDeclarations(unittest.TestCase):
             recorder(a, *rest)
 
         node = Node(target=target, wait_on_no_upstream=True)
-        node.subscribe_to(src(int, 1))
+        node.subscribe_to(source(int, 1))
         for value in ("a", "b", "c"):
-            node.subscribe_to(src(str, value))
+            node.subscribe_to(source(str, value))
         with self.assertRaises(TypeError):
-            node.subscribe_to(src(int))
+            node.subscribe_to(source(int))
         self.assertEqual(received(node, recorder), (1, "a", "b", "c"))
 
 
@@ -69,8 +68,8 @@ class TestCountOnlyAssignment(unittest.TestCase):
             wait_on_no_upstream="ignore",
             check_upstream_types="off",
         )
-        node.subscribe_to(src(str, "x"))
-        node.subscribe_to(src(str, "y"))
+        node.subscribe_to(source(str, "x"))
+        node.subscribe_to(source(str, "y"))
         # With types ignored, the second upstream takes the trailing str slot,
         # not the variadic part, and only the trailing int slot is missing.
         self.assertEqual(received(node, recorder), ("x", "y", MISSING))
@@ -83,7 +82,7 @@ class TestCountOnlyAssignment(unittest.TestCase):
             check_upstream_types="off",
         )
         for value in (1, 2, 3, 4, 5):
-            node.subscribe_to(src(int, value))
+            node.subscribe_to(source(int, value))
         self.assertEqual(received(node, recorder), (1, 2, 3, 4, 5))
 
 
@@ -92,9 +91,7 @@ class TestRuntimeCheck(unittest.TestCase):
         self, node: AnyNode, recorder: Recorder, *upstreams: AnyNode
     ) -> list[BaseException]:
         with Run(node, *upstreams) as run:
-            deadline = time.monotonic() + 2.0
-            while time.monotonic() < deadline and not (recorder.calls or run.errors):
-                time.sleep(0.01)
+            run.wait_for(recorder)
         return run.errors
 
     def test_every_variadic_argument_is_checked(self):
@@ -107,7 +104,7 @@ class TestRuntimeCheck(unittest.TestCase):
                     check_upstream_types=level,
                 )
                 # The third upstream declares `str` but produces an int.
-                upstreams = [src(int, 1), src(str, "a"), src(str, 2)]
+                upstreams = [source(int, 1), source(str, "a"), source(str, 2)]
                 for up in upstreams:
                     node.subscribe_to(up)
                 errors = self.run_until_called_or_failed(node, recorder, *upstreams)
@@ -121,7 +118,7 @@ class TestRuntimeCheck(unittest.TestCase):
             wait_on_no_upstream=True,
         )
         # The last upstream declares `int` but produces a str.
-        upstreams = [src(int, 1), src(str, "a"), src(int, "b")]
+        upstreams = [source(int, 1), source(str, "a"), source(int, "b")]
         for up in upstreams:
             node.subscribe_to(up)
         errors = self.run_until_called_or_failed(node, recorder, *upstreams)

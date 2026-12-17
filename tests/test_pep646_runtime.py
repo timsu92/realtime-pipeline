@@ -4,30 +4,7 @@ import unittest
 from typing import Any, Unpack
 
 from realtime_pipeline import Node
-from tests.test_check_options import PipelineRun
-
-
-def run_upstream_check(value: Any, expected: Any, **options: Any) -> PipelineRun:
-    """Feeds `value` to a node expecting `expected` from its upstream."""
-    return PipelineRun(
-        value,
-        lambda record: [
-            Node[expected, None](target=record, wait_on_no_upstream=True, **options)
-        ],
-    ).run()
-
-
-class UpstreamCheckCase(unittest.TestCase):
-    def assertAccepted(self, value: Any, expected: Any, **options: Any) -> None:
-        run = run_upstream_check(value, expected, **options)
-        self.assertEqual(run.errors, [])
-        self.assertEqual(run.received[:1], [value])
-
-    def assertRejected(self, value: Any, expected: Any, **options: Any) -> None:
-        run = run_upstream_check(value, expected, **options)
-        self.assertEqual(run.received, [])
-        self.assertEqual(len(run.errors), 1)
-        self.assertIsInstance(run.errors[0], TypeError)
+from tests.harness import PipelineRun, UpstreamCheckCase
 
 
 class TestUnpackedTupleUpstream(UpstreamCheckCase):

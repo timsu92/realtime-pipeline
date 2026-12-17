@@ -1,70 +1,13 @@
 """`check_upstream_types` / `check_downstream_type`: "all", "first" or "off"."""
 
-import itertools
 import threading
 import time
 import unittest
 import warnings
-from collections.abc import Callable
 from typing import Any
 
 from realtime_pipeline import Node
-from tests.parking import park
-
-AnyNode = Node[*tuple[Any, ...], Any]
-
-
-class PipelineRun:
-    """Runs an untyped source emitting `value` through a chain of nodes into a recorder.
-
-    `chain` receives the recorder target and returns the nodes after the source, in
-    order. What the recorder receives and the exceptions raised in the nodes' threads
-    (captured through `threading.excepthook`) are kept.
-    """
-
-    def __init__(
-        self, value: Any, chain: Callable[[Callable[[Any], None]], list[AnyNode]]
-    ):
-        self.received: list[Any] = []
-        self.errors: list[BaseException] = []
-        self._event = threading.Event()
-        self.nodes: list[AnyNode] = [
-            Node(target=slow_source(value), wait_on_no_upstream="ignore", daemon=True),
-            *chain(self.record),
-        ]
-
-    def record(self, datum: Any) -> None:
-        self.received.append(datum)
-        self._event.set()
-
-    def run(self, timeout: float = 2.0) -> "PipelineRun":
-        original_hook = threading.excepthook
-
-        def hook(args: threading.ExceptHookArgs) -> None:
-            if args.exc_value is not None:
-                self.errors.append(args.exc_value)
-            self._event.set()
-
-        threading.excepthook = hook
-        try:
-            for upstream, downstream in itertools.pairwise(self.nodes):
-                downstream.subscribe_to(upstream)
-            for node in self.nodes:
-                node.daemon = True
-                node.start()
-            self._event.wait(timeout)
-        finally:
-            threading.excepthook = original_hook
-            park(*self.nodes)
-        return self
-
-
-def slow_source(value: Any):
-    def produce() -> Any:
-        time.sleep(0.01)
-        return value
-
-    return produce
+from tests.harness import PipelineRun, park
 
 
 class TestUpstreamCheckOption(unittest.TestCase):

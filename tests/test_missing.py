@@ -158,6 +158,14 @@ class TestRuntimeCheck(unittest.TestCase):
         self.assertEqual(recorder.calls, [])
         self.assertIsInstance(errors[0], TypeError)
 
+    def test_rejection_tells_how_to_accept_missing(self):
+        recorder = Recorder()
+        node = Node[int, None](target=recorder.fixed(1), wait_on_no_upstream="ignore")
+        errors = self.run_until_called_or_failed(node, recorder)
+        message = str(errors[0])
+        self.assertIn("annotate the parameter `X | Missing`", message)
+        self.assertIn("give it a default", message)
+
     def test_missing_annotation_accepts_missing(self):
         recorder = Recorder()
         node = Node[int | Missing, None](

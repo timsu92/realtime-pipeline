@@ -713,7 +713,10 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
                 if upstream is not None:
                     source = f"upstream {upstream}"
                 elif datum is MISSING:
-                    source = "a missing upstream (annotate the slot `X | Missing` to accept MISSING)"
+                    source = (
+                        "a missing upstream (annotate the parameter `X | Missing`"
+                        " to accept MISSING, or give it a default)"
+                    )
                 else:
                     source = "the target's default for a missing upstream"
                 raise TypeError(

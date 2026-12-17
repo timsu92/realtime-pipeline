@@ -517,8 +517,8 @@ class TestSubscribeToWithTypeChecking(unittest.TestCase):
         """Test subscribe_to fails when upstream output type doesn't match expected input"""
         # ProcessorInt expects int from upstream
         # SourceFloat outputs float
-        # Should raise ValueError due to type mismatch
-        with self.assertRaises(ValueError):
+        # Should raise TypeError due to type mismatch
+        with self.assertRaises(TypeError):
             self.processor_int.subscribe_to(self.source_float)
 
     def test_subscribe_multiple_matching_types_with_check_enabled(self):
@@ -539,7 +539,7 @@ class TestSubscribeToWithTypeChecking(unittest.TestCase):
         self.processor_int_float.subscribe_to(self.source_int)
 
         # Then try to subscribe to SourceStr (wrong type, should fail)
-        with self.assertRaises(ValueError):
+        with self.assertRaises(TypeError):
             self.processor_int_float.subscribe_to(self.source_str)
 
     def test_subscribe_generic_upstream_node_always_allowed(self):
@@ -589,7 +589,7 @@ class TestSubscribeToWithTypeChecking(unittest.TestCase):
 
         # Test 2: Optional[int] upstream -> int downstream
         # SHOULD FAIL: Optional[int] (Union[int, None]) should not match when only int is expected
-        with self.assertRaises(ValueError):
+        with self.assertRaises(TypeError):
             self.processor_int.subscribe_to(self.source_optional_int)
 
 

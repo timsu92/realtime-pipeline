@@ -1,0 +1,241 @@
+"""Subscribe-time type compatibility, observed through ``Node.subscribe_to``."""
+
+import unittest
+from typing import Any, Generic, Optional, TypeVar, Union
+
+from realtime_pipeline import Node
+
+T = TypeVar("T")
+
+
+def connect(upstream_type: Any, downstream_expects: Any) -> None:
+    """Subscribe a node expecting ``downstream_expects`` to one producing ``upstream_type``."""
+    upstream = Node[None, upstream_type](wait_on_no_upstream="ignore")
+    downstream = Node[downstream_expects, None](wait_on_no_upstream="error")
+    downstream.subscribe_to(upstream)
+
+
+class CompatTestCase(unittest.TestCase):
+    def assertAccepted(self, upstream_type: Any, downstream_expects: Any) -> None:
+        with self.subTest(upstream=upstream_type, downstream=downstream_expects):
+            connect(upstream_type, downstream_expects)
+
+    def assertRejected(self, upstream_type: Any, downstream_expects: Any) -> None:
+        with (
+            self.subTest(upstream=upstream_type, downstream=downstream_expects),
+            self.assertRaises(TypeError),
+        ):
+            connect(upstream_type, downstream_expects)
+
+
+class TestNestedGenerics(CompatTestCase):
+    def test_mismatched_item_type_is_rejected(self):
+        self.assertRejected(list[int], list[str])
+
+    def test_matching_item_type_is_accepted(self):
+        self.assertAccepted(list[int], list[int])
+
+    def test_every_nesting_level_is_checked(self):
+        self.assertAccepted(dict[str, list[int]], dict[str, list[int]])
+        self.assertRejected(dict[str, list[int]], dict[str, list[str]])
+        self.assertRejected(dict[str, list[int]], dict[bytes, list[int]])
+        self.assertRejected(
+            dict[str, list[tuple[int, str]]], dict[str, list[tuple[int, int]]]
+        )
+
+
+class Frame:
+    pass
+
+
+class ColorFrame(Frame):
+    pass
+
+
+FrameT = TypeVar("FrameT", bound=Frame)
+StrOrBytesT = TypeVar("StrOrBytesT", str, bytes)
+
+
+class Box(Generic[T]):
+    pass
+
+
+class IntBox(Box[int]):
+    pass
+
+
+class LabeledBox(Box[T], Generic[T]):
+    pass
+
+
+class TestSubclasses(CompatTestCase):
+    def test_builtin_subclass_is_accepted(self):
+        self.assertAccepted(bool, int)
+        self.assertRejected(int, bool)
+
+    def test_nested_subclass_is_accepted(self):
+        self.assertAccepted(list[bool], list[int])
+        self.assertRejected(list[int], list[bool])
+        self.assertAccepted(dict[str, list[ColorFrame]], dict[str, list[Frame]])
+
+    def test_user_subclass_is_accepted(self):
+        self.assertAccepted(ColorFrame, Frame)
+        self.assertRejected(Frame, ColorFrame)
+
+    def test_unrelated_classes_are_rejected(self):
+        self.assertRejected(float, int)
+        self.assertRejected(str, bytes)
+        self.assertRejected(list[int], dict[int, int])
+
+    def test_parameters_are_followed_through_orig_bases(self):
+        self.assertAccepted(IntBox, Box[int])
+        self.assertAccepted(IntBox, Box[float | int])
+        self.assertRejected(IntBox, Box[str])
+
+    def test_type_variables_are_substituted_up_the_base_chain(self):
+        self.assertAccepted(LabeledBox[int], Box[int])
+        self.assertAccepted(LabeledBox[bool], Box[int])
+        self.assertRejected(LabeledBox[int], Box[str])
+        self.assertAccepted(list[LabeledBox[int]], list[Box[int]])
+        self.assertRejected(list[LabeledBox[int]], list[Box[str]])
+
+
+class TestUnions(CompatTestCase):
+    SPELLINGS = (
+        int | None,
+        # Legacy spellings are kept on purpose: they must behave like PEP 604.
+        Optional[int],  # noqa: UP045
+        Union[int, None],  # noqa: UP007
+        Union[None, int],  # noqa: UP007
+    )
+
+    def test_member_is_accepted_by_union(self):
+        for expected in self.SPELLINGS:
+            self.assertAccepted(int, expected)
+            self.assertAccepted(bool, expected)
+            self.assertAccepted(None, expected)
+            self.assertRejected(str, expected)
+
+    def test_union_is_rejected_by_one_of_its_members(self):
+        for actual in self.SPELLINGS:
+            self.assertRejected(actual, int)
+
+    def test_union_is_accepted_by_superset_in_any_order(self):
+        for actual in self.SPELLINGS:
+            for expected in self.SPELLINGS:
+                self.assertAccepted(actual, expected)
+        self.assertAccepted(int | str, str | bytes | int)
+        self.assertAccepted(bool | ColorFrame, Frame | int)
+        self.assertRejected(int | str, int | bytes)
+
+    def test_unions_are_checked_when_nested(self):
+        self.assertAccepted(list[int], list[int | None])
+        self.assertRejected(list[int | None], list[int])
+
+
+class TestDownstreamWildcards(CompatTestCase):
+    def test_any_and_object_accept_everything(self):
+        for expected in (Any, object):
+            for actual in (int, list[str], int | None, None, Any, list[Any]):
+                self.assertAccepted(actual, expected)
+
+    def test_bare_generic_accepts_every_parameterisation(self):
+        self.assertAccepted(list[int], list)
+        self.assertAccepted(dict[str, list[int]], dict)
+        self.assertAccepted(LabeledBox[str], Box)
+        self.assertRejected(list[int], dict)
+
+    def test_unbound_type_variable_accepts_everything(self):
+        self.assertAccepted(int, T)
+        self.assertAccepted(list[str], list[T])
+        self.assertRejected(list[str], dict[str, T])
+
+    def test_bound_type_variable_accepts_its_bound(self):
+        self.assertAccepted(ColorFrame, FrameT)
+        self.assertRejected(str, FrameT)
+
+    def test_constrained_type_variable_accepts_its_constraints(self):
+        self.assertAccepted(str, StrOrBytesT)
+        self.assertAccepted(bytes, StrOrBytesT)
+        self.assertRejected(int, StrOrBytesT)
+
+    def test_wildcard_at_one_position_checks_only_the_others(self):
+        self.assertAccepted(dict[str, int], dict[str, Any])
+        self.assertAccepted(dict[str, list[bytes]], dict[str, Any])
+        self.assertRejected(dict[int, int], dict[str, Any])
+        self.assertAccepted(dict[str, list[int]], dict[str, list[object]])
+
+
+class TestExplicitAnyUpstream(CompatTestCase):
+    def test_any_is_accepted_only_by_a_wildcard(self):
+        self.assertRejected(Any, int)
+        self.assertRejected(Any, list[int])
+        self.assertAccepted(Any, Any)
+        self.assertAccepted(Any, object)
+        self.assertAccepted(Any, T)
+
+    def test_nested_any_is_accepted_only_by_a_wildcard_at_that_position(self):
+        self.assertRejected(list[Any], list[int])
+        self.assertAccepted(list[Any], list[Any])
+        self.assertAccepted(list[Any], list)
+        self.assertAccepted(list[Any], list[object])
+        self.assertRejected(dict[str, Any], dict[str, int])
+        self.assertAccepted(dict[str, Any], dict[str, Any])
+
+    def test_any_inside_a_union_is_still_strict(self):
+        self.assertRejected(int | Any, int)
+
+
+class Inherited(Node[int, float, str]):
+    pass
+
+
+Direct = Node[int, float, str]
+
+
+class Untyped(Node):
+    pass
+
+
+class TestDeclaredTypes(unittest.TestCase):
+    """Upstream and downstream types are read from ``Node[...]`` and subclass bases."""
+
+    TYPED_FACTORIES = (("inherited", Inherited), ("direct", Direct))
+
+    def test_upstream_types_are_read(self):
+        for name, factory in self.TYPED_FACTORIES:
+            with self.subTest(declared=name):
+                node = factory(wait_on_no_upstream="error")
+                node.subscribe_to(Node[None, int](wait_on_no_upstream="ignore"))
+                node.subscribe_to(Node[None, float](wait_on_no_upstream="ignore"))
+                with self.assertRaises(TypeError):
+                    node.subscribe_to(Node[None, str](wait_on_no_upstream="ignore"))
+
+    def test_downstream_type_is_read(self):
+        for name, factory in self.TYPED_FACTORIES:
+            with self.subTest(declared=name):
+                Node[str, None](wait_on_no_upstream="error").subscribe_to(
+                    factory(wait_on_no_upstream="error")
+                )
+                with self.assertRaises(TypeError):
+                    Node[bytes, None](wait_on_no_upstream="error").subscribe_to(
+                        factory(wait_on_no_upstream="error")
+                    )
+
+    def test_untyped_node_accepts_any_upstream(self):
+        for name, factory in (("generic", Node), ("untyped subclass", Untyped)):
+            with self.subTest(declared=name):
+                node = factory(wait_on_no_upstream="error")
+                node.subscribe_to(Node[None, int](wait_on_no_upstream="ignore"))
+                node.subscribe_to(Node[None, str](wait_on_no_upstream="ignore"))
+
+    def test_untyped_upstream_is_not_checked(self):
+        for name, factory in (("generic", Node), ("untyped subclass", Untyped)):
+            with self.subTest(declared=name):
+                Node[bytes, None](wait_on_no_upstream="error").subscribe_to(
+                    factory(wait_on_no_upstream="error")
+                )
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -89,11 +89,31 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
     def subscribe_to(self, upstream_node: Node[*tuple[Any, ...], Any]) -> None:
         """Subscribes this node to a upstream_node
 
-        If check_upstream_types is enabled, validates that the upstream node's output type
+        If check_upstream_types is enabled, validates that the upstream node\'s output type
         is compatible with one of the expected upstream types for this node.
 
+        Types are compared recursively with subtype rules, so nested parameters must
+        match (``list[int]`` does not feed ``list[str]``) and subclasses are accepted
+        (``bool`` feeds ``int``, ``list[bool]`` feeds ``list[int]``). A downstream may
+        accept anything with ``Any``, ``object``, an unbound ``TypeVar`` or a bare
+        generic such as ``list``, also at a single position as in ``dict[str, Any]``.
+        An upstream that declares ``Any`` is accepted only where the downstream
+        accepts anything. Every member of an upstream union must be accepted, so
+        ``int | None`` does not feed ``int``.
+
+        Accepting ``bool`` where ``int`` is expected means the target may receive
+        ``True``/``False``, which behave differently from ``1``/``0`` in places:
+
+        - ``f"{True}"``, ``str(True)`` and ``json.dumps(True)`` give ``True``/``true``,
+          not ``1``
+        - ``~True`` is ``-2`` and deprecated since Python 3.12
+        - ``type(x) is int`` is false for a bool, and ``functools.singledispatch``
+          picks a ``bool`` registration over an ``int`` one
+        - subtracting NumPy bool arrays raises ``TypeError``
+
         Raises:
-            ValueError: If upstream node is already subscribed or if type checking fails.
+            ValueError: If upstream node is already subscribed.
+            TypeError: If type checking fails.
         """
     def unsubscribe(self, subscriber: Node[*tuple[Any, ...], Any]) -> None:
         """Downstream node unsubscribe from this node."""

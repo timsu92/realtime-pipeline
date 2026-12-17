@@ -4,11 +4,17 @@ on:
   push:
     paths:
       - "uv.lock"
+      - "pyproject.toml"
       - "**/*.py"
+      - "**/*.pyi"
+      - ".github/workflows/test.yml"
   pull_request:
     paths:
       - "uv.lock"
+      - "pyproject.toml"
       - "**/*.py"
+      - "**/*.pyi"
+      - ".github/workflows/test.yml"
 
 jobs:
   test:
@@ -36,3 +42,24 @@ jobs:
 
       - name: Run unittests
         run: uv run python3 -m unittest discover tests
+
+  typing:
+    runs-on: 'ubuntu-latest'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.11"
+          enable-cache: true
+          cache-dependency-glob: |
+            **/pyproject.toml
+            **/uv.lock
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Type-check typing fixtures with pyright
+        run: uv run pyright

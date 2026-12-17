@@ -141,6 +141,86 @@ class TestSomeSlotsEmpty(unittest.TestCase):
         self.assertEqual(received(node, recorder), (1, MISSING))
 
 
+_NEVER = threading.Event()
+
+
+def silent(output_type: Any) -> Node[*tuple[Any, ...], Any]:
+    """A source subscribed like any other that never produces data."""
+
+    def never() -> Any:
+        _NEVER.wait()
+
+    return Node[output_type](target=never, wait_on_no_upstream="ignore", daemon=True)
+
+
+class TestSilentUpstreams(unittest.TestCase):
+    """Under "ignore", an upstream that has not produced data yet does not block the rest."""
+
+    def run_with(
+        self,
+        node: Node[*tuple[Any, ...], Any],
+        recorder: Recorder,
+        producing: Any,
+        *silent_ups: Any,
+    ) -> tuple[Any, ...]:
+        with Run(*silent_ups) as run:
+            run.start_producing(producing)
+            run.start(node)
+            recorder.called.wait(2.0)
+        if run.errors:
+            raise run.errors[0]
+        if not recorder.calls:
+            raise AssertionError("the target was never called")
+        return recorder.calls[0]
+
+    def test_silent_upstream_in_a_fixed_slot_receives_missing(self):
+        recorder = Recorder()
+        node = Node[int | Missing, int | Missing, None](
+            target=recorder.fixed(2), wait_on_no_upstream="ignore"
+        )
+        producing, quiet = src(int, 1), silent(int)
+        node.subscribe_to(producing)
+        node.subscribe_to(quiet)
+        self.assertEqual(self.run_with(node, recorder, producing, quiet), (1, MISSING))
+
+    def test_silent_upstream_before_one_with_data(self):
+        recorder = Recorder()
+        node = Node[int | Missing, int | Missing, None](
+            target=recorder.fixed(2), wait_on_no_upstream="ignore"
+        )
+        quiet, producing = silent(int), src(int, 2)
+        node.subscribe_to(quiet)
+        node.subscribe_to(producing)
+        self.assertEqual(self.run_with(node, recorder, producing, quiet), (MISSING, 2))
+
+    def test_silent_upstream_in_a_slot_with_a_default_receives_the_default(self):
+        recorder = Recorder()
+
+        def target(a: int | Missing, b: str = "b") -> None:
+            recorder(a, b)
+
+        node = Node(target=target, wait_on_no_upstream="ignore")
+        producing, quiet = src(int, 1), silent(str)
+        node.subscribe_to(producing)
+        node.subscribe_to(quiet)
+        self.assertEqual(self.run_with(node, recorder, producing, quiet), (1, "b"))
+
+    def test_silent_upstream_in_the_variadic_part_is_left_out(self):
+        recorder = Recorder()
+        node = Node[int | Missing, *tuple[str | Missing, ...], None](
+            target=recorder, wait_on_no_upstream="ignore"
+        )
+        first, quiet, second = src(int, 1), silent(str), src(str, "a")
+        for up in (first, quiet, second):
+            node.subscribe_to(up)
+        with Run(quiet) as run:
+            run.start_producing(first, second)
+            run.start(node)
+            recorder.called.wait(2.0)
+        self.assertEqual(run.errors, [])
+        self.assertEqual(recorder.calls[0], (1, "a"))
+
+
 class TestRuntimeCheck(unittest.TestCase):
     def run_until_called_or_failed(
         self, node: Node[*tuple[Any, ...], Any], recorder: Recorder

@@ -64,6 +64,15 @@ class Run:
             node.start()
             self._nodes.append(node)
 
+    def start_producing(self, *nodes: AnyNode, timeout: float = 2.0) -> None:
+        """Starts `nodes` and waits until each has produced data."""
+        self.start(*nodes)
+        deadline = time.monotonic() + timeout
+        while any(node._produced_count == 0 for node in nodes):  # pyright: ignore[reportPrivateUsage]
+            if time.monotonic() > deadline:
+                raise AssertionError("an upstream produced no data")
+            time.sleep(0.001)
+
     def _hook(self, args: threading.ExceptHookArgs) -> None:
         if args.exc_value is not None:
             self.errors.append(args.exc_value)
@@ -80,8 +89,14 @@ class Run:
 def received(
     node: AnyNode, recorder: Recorder, timeout: float = 2.0
 ) -> tuple[Any, ...]:
-    """Runs `node` and its upstreams and returns the first arguments its target got."""
-    with Run(node, *_upstreams(node)) as run:
+    """Runs `node` and its upstreams and returns the first arguments its target got.
+
+    The upstreams start first and `node` only once each has produced data, so
+    under "ignore" none of them is passed over as not having produced any yet.
+    """
+    with Run() as run:
+        run.start_producing(*_upstreams(node))
+        run.start(node)
         recorder.called.wait(timeout)
     if run.errors:
         raise run.errors[0]

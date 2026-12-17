@@ -199,7 +199,7 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
                 - True: Block and wait indefinitely for upstream data.
                 - "warn_once": Log a warning once, then wait for upstream data.
                 - "warn_always": Log a warning each time and wait for upstream data.
-                - "ignore": Do not wait; proceed immediately. The target still receives one argument per slot: every empty slot (a hole, or a fixed slot no upstream reaches) receives the default of its target parameter, or `MISSING` if the parameter has no default (or the node has no target, as when `run` is overridden), and the upstreams present are time-aligned among themselves. With every slot empty, the target receives only these defaults and `MISSING` at the current time; a node without slots is called with no arguments. Every target parameter without a default must be annotated `X | Missing`, both for pyright (the `__init__` overloads for "ignore" require it) and for the runtime check, which raises TypeError when `MISSING` reaches a slot not typed `X | Missing`. A parameter with a default is a slot as well, and receives its default when empty; the default is checked against the slot type like any other value. If pyright reports `No overloads for "__init__" match the provided arguments` together with `Argument of type "Literal['ignore']" cannot be assigned to parameter "wait_on_no_upstream"`, a target parameter without a default is missing `| Missing`: pyright reports the last overload it tried, so the message never names `Missing`. pyright cannot infer the slots of a lambda, because lambda parameters have no annotations: it matches the first overload that fits, so the node's types stay unsolved and a parameter with a default may still be inferred as `X | Missing` or absorbed into `*args`. Use a `def` with annotated parameters as the target to get the node's types. A `*args` parameter receives no `MISSING`, but annotating it without `| Missing` is deprecated since 1.0.0, and pyright marks such a call as deprecated.
+                - "ignore": Do not wait; proceed immediately. The target still receives one argument per slot: every empty slot (a hole, or a fixed slot no upstream reaches) receives the default of its target parameter, or `MISSING` if the parameter has no default (or the node has no target, as when `run` is overridden). An upstream that has not produced any data yet is treated the same way (left out if it is in the variadic part), and the other upstreams are time-aligned among themselves; if none of them has produced data yet, the node waits for the first. With every slot empty, the target receives only these defaults and `MISSING` at the current time; a node without slots is called with no arguments. Every target parameter without a default must be annotated `X | Missing`, both for pyright (the `__init__` overloads for "ignore" require it) and for the runtime check, which raises TypeError when `MISSING` reaches a slot not typed `X | Missing`. A parameter with a default is a slot as well, and receives its default when empty; the default is checked against the slot type like any other value. If pyright reports `No overloads for "__init__" match the provided arguments` together with `Argument of type "Literal['ignore']" cannot be assigned to parameter "wait_on_no_upstream"`, a target parameter without a default is missing `| Missing`: pyright reports the last overload it tried, so the message never names `Missing`. pyright cannot infer the slots of a lambda, because lambda parameters have no annotations: it matches the first overload that fits, so the node's types stay unsolved and a parameter with a default may still be inferred as `X | Missing` or absorbed into `*args`. Use a `def` with annotated parameters as the target to get the node's types. A `*args` parameter receives no `MISSING`, but annotating it without `| Missing` is deprecated since 1.0.0, and pyright marks such a call as deprecated.
                 - "error": Raise a ValueError immediately if required upstream nodes or data are missing.
                 Holes and fixed slots no upstream reaches count as missing upstreams; only "ignore" ever passes `MISSING`.
                 Notes:
@@ -595,7 +595,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         Returns the data, its timestamp, and for each datum the upstream it came
         from (`None` for an empty slot) and the type of the slot it feeds. Under
         `"ignore"`, every empty slot receives its target parameter's default, or
-        `MISSING` without one.
+        `MISSING` without one, and so does the slot of an upstream that has not
+        produced any data yet, while the others are aligned among themselves.
         """
         while True:
             # Cleared before reading the wiring, so a change made after it is not missed.
@@ -603,15 +604,15 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
             upstreams, slots, level = self._wiring
             if level != self.check_upstream_types:
                 slots = self._assignment(upstreams)
-            present = [
-                (up, slot) for up, slot in zip(upstreams, slots) if up is not None
-            ]
+            present = [up for up in upstreams if up is not None]
 
             ### Check on received data from upstream nodes ###
 
             # Holes and fixed slots no upstream reaches are missing upstreams.
             required = self._upstream_slots.fixed_count
-            missing = required - sum(slot.fixed for _, slot in present)
+            missing = required - sum(
+                slot.fixed for up, slot in zip(upstreams, slots) if up is not None
+            )
             if missing or not present:
                 if not present:
                     msg = f"Node {self} has no upstream nodes, but requested to get from upstream."
@@ -622,7 +623,7 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
                 elif self.wait_on_no_upstream == "ignore":
                     if not present:
                         # Nothing to align: every slot is empty, at the current time
-                        return self._fill_slots(upstreams, slots, (), time.time())
+                        return self._fill_slots(upstreams, slots, {}, time.time())
                     # Otherwise align the upstreams present and fill the rest with MISSING
                 else:
                     if (
@@ -635,10 +636,18 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
                     self._wiring_changed.wait()
                     continue
 
+            if self.wait_on_no_upstream == "ignore":
+                # Upstreams that have never produced data count as missing, so they
+                # do not hold back the others. With none producing yet, wait.
+                present = [up for up in present if up._produced_count > 0]
+                if not present:
+                    self._wait_for_any_upstream_data()
+                    continue
+
             ### Process normally ###
 
             # The timestamps of processed data available from upstream nodes
-            availables = [up._query_availables(self) for up, _ in present]
+            availables = [up._query_availables(self) for up in present]
             # Find the earliest timestamp among the latest timestamps from all upstream nodes
             min_of_latests = min(available_times[-1] for available_times in availables)
             # Find the closest timestamp to this time point in each upstream node
@@ -660,38 +669,41 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
                 continue
 
             # Time alignment successful, retrieve data
-            datas = [
-                up._give_data(avai[idx], self)
-                for (up, _), avai, idx in zip(present, availables, nearest_index)
-            ]
+            datas = {
+                up: up._give_data(avai[idx], self)
+                for up, avai, idx in zip(present, availables, nearest_index)
+            }
             return self._fill_slots(upstreams, slots, datas, min_of_latests)
 
     def _fill_slots(
         self,
         upstreams: "Sequence[Node[*tuple[Any, ...], Any] | None]",
         slots: Sequence[AssignedSlot],
-        datas: Sequence[object],
+        datas: "Mapping[Node[*tuple[Any, ...], Any], object]",
         timestamp: Timestamp,
     ) -> tuple[
         tuple[*UpstreamT],
         Timestamp,
         "tuple[tuple[Node[*tuple[Any, ...], Any] | None, object], ...]",
     ]:
-        """Puts the data of the present upstreams, in order, into one argument per
-        slot. Holes and fixed slots no upstream reaches receive the default of
-        their target parameter, or `MISSING` if it has none."""
-        received = iter(datas)
+        """Puts the data each upstream gave, in order, into one argument per slot.
+
+        A fixed slot without data (a hole, a fixed slot no upstream reaches, or an
+        upstream that gave none) receives the default of its target parameter, or
+        `MISSING` if it has none. An upstream in the variadic part that gave no
+        data is left out.
+        """
         defaults = self._slot_defaults
         args: list[object] = []
         feeds: list[tuple[Node[*tuple[Any, ...], Any] | None, object]] = []
         fixed_index = 0
         for up, slot in zip(upstreams, slots, strict=True):
-            if up is None:
-                # Holes are always fixed slots.
+            if up is not None and up in datas:
+                args.append(datas[up])
+                feeds.append((up, slot.type))
+            elif slot.fixed:
                 args.append(defaults.get(fixed_index, MISSING))
-            else:
-                args.append(next(received))
-            feeds.append((up, slot.type))
+                feeds.append((None, slot.type))
             fixed_index += slot.fixed
         for index, slot_type in enumerate(
             self._upstream_slots.unreached(slots), start=fixed_index

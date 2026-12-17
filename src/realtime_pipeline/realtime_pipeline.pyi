@@ -5415,22 +5415,27 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         Returns the data, its timestamp, and for each datum the upstream it came
         from (`None` for an empty slot) and the type of the slot it feeds. Under
         `"ignore"`, every empty slot receives its target parameter\'s default, or
-        `MISSING` without one.
+        `MISSING` without one, and so does the slot of an upstream that has not
+        produced any data yet, while the others are aligned among themselves.
         """
     def _fill_slots(
         self,
         upstreams: Sequence[Node[*tuple[Any, ...], Any] | None],
         slots: Sequence[AssignedSlot],
-        datas: Sequence[object],
+        datas: Mapping[Node[*tuple[Any, ...], Any], object],
         timestamp: Timestamp,
     ) -> tuple[
         tuple[*UpstreamT],
         Timestamp,
         tuple[tuple[Node[*tuple[Any, ...], Any] | None, object], ...],
     ]:
-        """Puts the data of the present upstreams, in order, into one argument per
-        slot. Holes and fixed slots no upstream reaches receive the default of
-        their target parameter, or `MISSING` if it has none."""
+        """Puts the data each upstream gave, in order, into one argument per slot.
+
+        A fixed slot without data (a hole, a fixed slot no upstream reaches, or an
+        upstream that gave none) receives the default of its target parameter, or
+        `MISSING` if it has none. An upstream in the variadic part that gave no
+        data is left out.
+        """
     def _check_data_matches_expected_upstream(
         self,
         data: tuple[*UpstreamT],

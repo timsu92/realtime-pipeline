@@ -29,6 +29,7 @@ if TYPE_CHECKING:
 
 from typeguard import CollectionCheckStrategy, TypeCheckError, check_type
 
+from realtime_pipeline.utils.runtime_checkers import register_checkers
 from realtime_pipeline.utils.typings import (
     is_type_compatible,
     node_downstream_from_instance,
@@ -407,6 +408,7 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         Runtime check that the received data from all upstreams matches the expected upstream types.
         """
         if self._expected_upstream is not None:
+            register_checkers()
             for i, (datum, expected_type) in enumerate(
                 zip(data, self._expected_upstream)
             ):
@@ -465,6 +467,7 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         if (level := self.check_downstream_type) != "off":
             expected_downstream = self._expected_downstream
             if expected_downstream is not None:
+                register_checkers()
                 try:
                     check_type(
                         result,

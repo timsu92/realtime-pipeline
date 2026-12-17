@@ -11,7 +11,7 @@ from bisect import bisect
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import TracebackType
-from typing import IO, TYPE_CHECKING, Any
+from typing import IO, TYPE_CHECKING, Any, Protocol
 
 try:
     from rich.progress import BarColumn, Progress, TaskID, TextColumn
@@ -23,6 +23,18 @@ except ImportError as e:
 
 if TYPE_CHECKING:
     from realtime_pipeline.realtime_pipeline import Node
+
+
+class _Reporter(Protocol):
+    """What `update_progress` needs of the node reporting: its name.
+
+    Not `Node`, because `Node` itself calls `update_progress`, and when pyright
+    checks `realtime_pipeline.py` against this module, the source's `Node` and
+    the stub's `Node` imported here are different classes.
+    """
+
+    @property
+    def name(self) -> str: ...
 
 
 _CSV_COLUMNS = (
@@ -43,7 +55,7 @@ class _NodeInfo:
     task_id: TaskID
     timestamp: list[float]
     # Processing durations (seconds) aligned with `timestamp`; None if not measured
-    durations: list[float | None] = field(default_factory=list)
+    durations: list[float | None] = field(default_factory=list[float | None])
 
 
 class ProgressManager:
@@ -68,7 +80,7 @@ class ProgressManager:
         self._csv_writer: Any | None = None
         self._csv_lock = threading.Lock()
 
-        self._nodes_info: dict[tuple[str, Node], _NodeInfo] = {}
+        self._nodes_info: dict[tuple[str, _Reporter], _NodeInfo] = {}
         self._progress = Progress(
             TextColumn("[bold blue]{task.description}"),
             BarColumn(bar_width=20),
@@ -87,7 +99,9 @@ class ProgressManager:
         self._render_lock = threading.Lock()
         self._start_time = time.time()
 
-    def add_node(self, node: "Node", name: str | None = None):
+    def add_node(
+        self, node: "Node[*tuple[Any, ...], Any]", name: str | None = None
+    ) -> None:
         if name is None:
             name = node.name
         task_id = self._progress.add_task(  # There's an RLock in Rich already
@@ -103,7 +117,9 @@ class ProgressManager:
             self._nodes_info[(name, node)] = _NodeInfo(task_id=task_id, timestamp=[])
         node.progress_manager = self
 
-    def remove_node(self, node: "Node", name: str | None = None):
+    def remove_node(
+        self, node: "Node[*tuple[Any, ...], Any]", name: str | None = None
+    ) -> None:
         if name is None:
             name = node.name
 
@@ -127,12 +143,12 @@ class ProgressManager:
         self,
         *,
         name: str | None = None,
-        node: "Node",
+        node: _Reporter,
         process_timestamp: float,
         process_duration: float | None = None,
         produced_count: int = 0,
         discarded_count: int = 0,
-    ):
+    ) -> None:
         """Report that `node` has just finished processing the data at `process_timestamp`.
 
         Args:
@@ -181,7 +197,7 @@ class ProgressManager:
         lag_ms = (now - process_timestamp) * 1000
 
         # Calculate relative progress (The slowest is 0%, while the fastest is 100%)
-        all_rates = []
+        all_rates: list[float] = []
         with self._data_lock:
             for info in self._nodes_info.values():
                 if len(info.timestamp) > 1:

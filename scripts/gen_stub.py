@@ -22,7 +22,6 @@ import tempfile
 import textwrap
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
 
 from mypy.stubgen import generate_stubs, parse_options
 
@@ -219,33 +218,46 @@ def _non_ignore_policies() -> str:
     return f"Literal[{', '.join(values)}] | None"
 
 
-Variadic = Literal["missing", "plain", "rest"]
-"""How a target's `*args` is typed in an overload.
+@dataclass(frozen=True)
+class _Variadic:
+    """How a target's `*args` is typed in an overload."""
 
-- `"missing"`: `*args: V | Missing`, the form `"ignore"` asks for.
-- `"plain"`: `*args: V`, accepted but deprecated.
-- `"rest"`: any types, one per parameter, for targets past the cap.
-"""
+    upstreams: str
+    """The unpacked part of the node's upstream types."""
+    type_arg: str
+    """The type argument a callback protocol takes for `*args`."""
+    protocol_param: str
+    """The callback protocol's type parameter for `*args`, also its annotation."""
+    protocol_suffix: str
+    """Ends the callback protocol's name; forms with the same protocol share it."""
+    deprecation: str | None = None
 
-# Per variadic form: the unpacked part of the node's upstream types, and the
-# type argument a callback protocol takes for `*args`.
-_VARIADIC_UPSTREAMS: dict[Variadic, str] = {
-    "missing": "*tuple[_V | Missing, ...]",
-    "plain": "*tuple[_V, ...]",
-    "rest": "*_Rest",
-}
-_VARIADIC_TYPE_ARGS: dict[Variadic, str] = {
-    "missing": "_V | Missing",
-    "plain": "_V",
-    "rest": "*_Rest",
-}
-# The two `*args` forms that take one type argument share a protocol.
-_PROTOCOL_SUFFIXES: dict[Variadic | None, str] = {
-    None: "",
-    "missing": "AndArgs",
-    "plain": "AndArgs",
-    "rest": "AndRest",
-}
+
+MISSING_ARGS = _Variadic(
+    upstreams="*tuple[_V | Missing, ...]",
+    type_arg="_V | Missing",
+    protocol_param="_V_contra",
+    protocol_suffix="AndArgs",
+)
+"""`*args: V | Missing`, the form `"ignore"` asks for."""
+
+PLAIN_ARGS = _Variadic(
+    upstreams="*tuple[_V, ...]",
+    type_arg="_V",
+    protocol_param="_V_contra",
+    protocol_suffix="AndArgs",
+    deprecation=DEPRECATED_PLAIN_VARIADIC,
+)
+"""`*args: V`, accepted but deprecated."""
+
+REST_ARGS = _Variadic(
+    upstreams="*_Rest",
+    type_arg="*_Rest",
+    # `*args: *_Rest` keeps the invariant `TypeVarTuple`, which pyright accepts.
+    protocol_param="*_Rest",
+    protocol_suffix="AndRest",
+)
+"""Any types, one per parameter, for targets past the cap."""
 
 
 @dataclass(frozen=True)
@@ -262,7 +274,7 @@ class _IgnoreShape:
     arity: int
     checked: int
     defaults: int = 0
-    variadic: Variadic | None = None
+    variadic: _Variadic | None = None
 
     @property
     def fixed(self) -> list[str]:
@@ -277,11 +289,11 @@ class _IgnoreShape:
         """The node's upstream types, `*args` written as an unpacked part."""
         if self.variadic is None:
             return self.fixed
-        return [*self.fixed, _VARIADIC_UPSTREAMS[self.variadic]]
+        return [*self.fixed, self.variadic.upstreams]
 
     @property
     def deprecation(self) -> str | None:
-        return DEPRECATED_PLAIN_VARIADIC if self.variadic == "plain" else None
+        return None if self.variadic is None else self.variadic.deprecation
 
     @property
     def protocol(self) -> str | None:
@@ -292,7 +304,7 @@ class _IgnoreShape:
         """
         if not self.defaults:
             return None
-        suffix = _PROTOCOL_SUFFIXES[self.variadic]
+        suffix = "" if self.variadic is None else self.variadic.protocol_suffix
         return f"_Target{self.arity}With{self.defaults}Defaults{suffix}"
 
     @property
@@ -301,7 +313,7 @@ class _IgnoreShape:
             return f"Callable[[{', '.join(self.upstreams)}], _R]"
         type_args = self.fixed
         if self.variadic is not None:
-            type_args = [*type_args, _VARIADIC_TYPE_ARGS[self.variadic]]
+            type_args = [*type_args, self.variadic.type_arg]
         return f"{self.protocol}[{', '.join([*type_args, '_R'])}]"
 
     def protocol_definition(self) -> str:
@@ -309,22 +321,18 @@ class _IgnoreShape:
 
         Parameters are positional-only, so any parameter names match. pyright
         requires the parameter type variables to be contravariant and the return
-        type variable covariant. `*args: *_Rest` keeps the invariant
-        `TypeVarTuple`, which pyright accepts.
+        type variable covariant.
         """
         params = [
             f"p{i}: _P{i}_contra" + (" = ..." if i > self.arity - self.defaults else "")
             for i in range(1, self.arity + 1)
         ]
         type_params = [f"_P{i}_contra" for i in range(1, self.arity + 1)]
-        if self.variadic == "rest":
-            type_params.append("*_Rest")
-            params += ["/", "*args: *_Rest"]
-        elif self.variadic is not None:
-            type_params.append("_V_contra")
-            params += ["/", "*args: _V_contra"]
-        else:
+        if self.variadic is None:
             params.append("/")
+        else:
+            type_params.append(self.variadic.protocol_param)
+            params += ["/", f"*args: {self.variadic.protocol_param}"]
         return (
             f"class {self.protocol}(Protocol[{', '.join([*type_params, '_R_co'])}]):\n"
             f"    def __call__(self, {', '.join(params)}) -> _R_co: ...\n"
@@ -354,7 +362,7 @@ def _ignore_shapes() -> list[_IgnoreShape]:
       `*args` target matches it too.
     """
     shapes: list[_IgnoreShape] = []
-    for variadic in ("missing", "plain"):
+    for variadic in (MISSING_ARGS, PLAIN_ARGS):
         shapes += [
             _IgnoreShape(arity, arity - defaults, defaults, variadic)
             for arity in range(OVERLOAD_CAP + 1)
@@ -362,10 +370,10 @@ def _ignore_shapes() -> list[_IgnoreShape]:
         ]
     # Past the cap, the parameter right after the first `OVERLOAD_CAP` is never
     # checked, and has a default whenever an earlier one does.
-    shapes.append(_IgnoreShape(OVERLOAD_CAP + 1, OVERLOAD_CAP, variadic="rest"))
+    shapes.append(_IgnoreShape(OVERLOAD_CAP + 1, OVERLOAD_CAP, variadic=REST_ARGS))
     shapes += [
         _IgnoreShape(
-            OVERLOAD_CAP + 1, OVERLOAD_CAP - defaults, defaults + 1, variadic="rest"
+            OVERLOAD_CAP + 1, OVERLOAD_CAP - defaults, defaults + 1, variadic=REST_ARGS
         )
         for defaults in range(1, OVERLOAD_CAP + 1)
     ]

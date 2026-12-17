@@ -255,10 +255,12 @@ class TestDeclaredTypes(unittest.TestCase):
         for name, factory in self.TYPED_FACTORIES:
             with self.subTest(declared=name):
                 node = factory(wait_on_no_upstream="error")
-                node.subscribe_to(Node[None, int](wait_on_no_upstream="ignore"))
-                node.subscribe_to(Node[None, float](wait_on_no_upstream="ignore"))
                 with self.assertRaises(TypeError):
                     node.subscribe_to(Node[None, str](wait_on_no_upstream="ignore"))
+                node.subscribe_to(Node[None, int](wait_on_no_upstream="ignore"))
+                with self.assertRaises(TypeError):
+                    node.subscribe_to(Node[None, str](wait_on_no_upstream="ignore"))
+                node.subscribe_to(Node[None, float](wait_on_no_upstream="ignore"))
 
     def test_downstream_type_is_read(self):
         for name, factory in self.TYPED_FACTORIES:

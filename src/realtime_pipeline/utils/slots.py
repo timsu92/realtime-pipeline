@@ -4,7 +4,7 @@ import functools
 import inspect
 import sys
 import typing
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from types import FunctionType, MethodType, NoneType
 from typing import Any, Final, TypeVarTuple, Unpack, get_args, get_origin
@@ -67,6 +67,64 @@ class SlotLayout:
         in_variadic = max(0, count - self.fixed_count)
         assigned = (*self.leading, *(self.variadic,) * in_variadic, *self.trailing)
         return assigned[:count]
+
+    def describe(self) -> str:
+        """The slot types in order, the variadic part written as `*T...`."""
+        return _describe_layout(self)
+
+    def assign(
+        self, entries: Sequence[object], fits: Callable[[object, object], bool]
+    ) -> tuple["AssignedSlot", ...] | None:
+        """Assigns an ordered list of upstreams to slots, or `None` if impossible.
+
+        Each entry is an upstream's output type, `UNKNOWN`, or `HOLE` for an empty
+        fixed slot. Order is kept: leading slots are filled first, then the
+        variadic part takes as few entries as possible so that the remaining ones
+        fill the trailing slots from the left, and every entry must fit its slot.
+        `fits(entry, slot type)` is asked only when both types are known; a hole
+        fits any fixed slot but never the variadic part. Trailing slots not
+        reached are the missing upstreams.
+        """
+        leading = self.leading[: len(entries)]
+        rest = entries[len(leading) :]
+        if rest and self.variadic is None:
+            return None
+        fewest = max(0, len(rest) - len(self.trailing))
+        for in_variadic in range(fewest, len(rest) + 1):
+            slots = [
+                *(AssignedSlot(tp, fixed=True) for tp in leading),
+                *(AssignedSlot(self.variadic, fixed=False) for _ in range(in_variadic)),
+                *(AssignedSlot(tp, fixed=True) for tp in self.trailing),
+            ][: len(entries)]
+            if all(slot.accepts(entry, fits) for entry, slot in zip(entries, slots)):
+                return tuple(slots)
+        return None
+
+
+class _Hole:
+    """Type of `HOLE`."""
+
+    def __repr__(self) -> str:
+        return "HOLE"
+
+
+HOLE: Final = _Hole()
+"""An empty fixed slot among a node's upstreams, left by unsubscribing."""
+
+
+@dataclass(frozen=True)
+class AssignedSlot:
+    """The slot an upstream feeds: its type, and whether it is a fixed slot."""
+
+    type: object
+    fixed: bool
+
+    def accepts(self, entry: object, fits: Callable[[object, object], bool]) -> bool:
+        if entry is HOLE:
+            return self.fixed
+        if entry is UNKNOWN or self.type is UNKNOWN:
+            return True
+        return fits(entry, self.type)
 
 
 UNTYPED: Final = SlotLayout(variadic=UNKNOWN)
@@ -227,8 +285,8 @@ def merge_layouts(
 
     def conflict(detail: str) -> TypeError:
         return TypeError(
-            f"Node {node} declares upstreams {_describe(declared)}, "
-            f"but its target accepts {_describe(from_target)}: {detail}"
+            f"Node {node} declares upstreams {_describe_layout(declared)}, "
+            f"but its target accepts {_describe_layout(from_target)}: {detail}"
         )
 
     target_fixed = from_target.leading
@@ -267,7 +325,7 @@ def merge_layouts(
     return declared
 
 
-def _describe(layout: SlotLayout) -> str:
+def _describe_layout(layout: SlotLayout) -> str:
     parts = [repr(tp) for tp in layout.leading]
     if layout.has_variadic:
         parts.append(f"*{layout.variadic!r}...")

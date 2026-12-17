@@ -119,13 +119,28 @@ class TestDeclarationsMustAgree(unittest.TestCase):
     def test_conflicting_types_raise_at_run(self):
         def target(x: str) -> None: ...
 
-        # With the check off, subscribing does not compute the slots; running does.
+        # Never subscribed, so the slots are first computed when the node runs.
+        node = Node[int, None](target=target, wait_on_no_upstream=True, daemon=True)
+        errors: list[BaseException] = []
+        original_hook = threading.excepthook
+        threading.excepthook = lambda args: errors.append(args.exc_value)  # pyright: ignore[reportAttributeAccessIssue]
+        try:
+            node.start()
+            node.join(2.0)
+        finally:
+            threading.excepthook = original_hook
+        self.assertEqual(len(errors), 1)
+        self.assertIsInstance(errors[0], TypeError)
+
+    def test_conflicting_types_raise_at_subscribe_with_the_check_off(self):
+        # The slot structure applies with the check off, so it is computed anyway.
+        def target(x: str) -> None: ...
+
         node = Node[int, None](
             target=target, wait_on_no_upstream=True, check_upstream_types="off"
         )
-        errors, _ = run_once(node, 1)
-        self.assertEqual(len(errors), 1)
-        self.assertIsInstance(errors[0], TypeError)
+        with self.assertRaises(TypeError):
+            node.subscribe_to(source(int))
 
     def test_target_accepting_a_supertype_agrees(self):
         def target(x: object) -> None: ...

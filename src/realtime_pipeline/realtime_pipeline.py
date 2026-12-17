@@ -7,7 +7,7 @@ import typing
 import warnings
 import weakref
 from bisect import bisect_left
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from functools import cached_property
 from typing import (
     TYPE_CHECKING,
@@ -31,7 +31,9 @@ from typeguard import CollectionCheckStrategy, TypeCheckError, check_type
 
 from realtime_pipeline.utils.runtime_checkers import register_checkers
 from realtime_pipeline.utils.slots import (
+    HOLE,
     UNKNOWN,
+    AssignedSlot,
     SlotLayout,
     check_target_parameters,
     is_unpacked,
@@ -81,6 +83,10 @@ def _user_stacklevel() -> int:
         frame = frame.f_back
         level += 1
     return level
+
+
+def _always_fits(_upstream: object, _slot: object) -> bool:
+    return True
 
 
 def _to_type_check_level(option: str, value: object) -> TypeCheckLevel:
@@ -191,8 +197,7 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         # node connections
         self._last_downstream_gots: dict[Node[*tuple[Any, ...], Any], Timestamp] = {}
         self._subscribe_lock = threading.Lock()
-        self._upstreams: list[Node[*tuple[Any, ...], Any]] = []
-        self._has_upstreams_event = threading.Event()
+        self._wiring_changed = threading.Event()
         self.acceptable_time_bias: float = acceptable_time_bias
         self._check_upstream_types: TypeCheckLevel = _to_type_check_level(
             "check_upstream_types", check_upstream_types
@@ -200,6 +205,15 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         self._check_downstream_type: TypeCheckLevel = _to_type_check_level(
             "check_downstream_type", check_downstream_type
         )
+        # The upstreams in subscription order (`None` for a hole left in a fixed
+        # slot), the slots they feed, and the check level that assignment used.
+        # Replaced as a whole, never mutated, so the running thread reads it
+        # without the lock and types are not compared per datum.
+        self._wiring: tuple[
+            list[Node[*tuple[Any, ...], Any] | None],
+            tuple[AssignedSlot, ...],
+            TypeCheckLevel,
+        ] = ([], (), self._check_upstream_types)
         self.wait_on_no_upstream: Literal[
             True, "warn_once", "warn_always", "ignore", "error"
         ]
@@ -278,11 +292,24 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         """Downstream node subscribe to this node and receive data from this node."""
         return subscriber.subscribe_to(self)
 
-    def subscribe_to(self, upstream_node: "Node[*tuple[Any, ...], Any]") -> None:
+    def subscribe_to(
+        self, upstream_node: "Node[*tuple[Any, ...], Any]", position: int | None = None
+    ) -> None:
         """Subscribes this node to a upstream_node
 
-        If check_upstream_types is enabled, validates that the upstream node's output type
-        is compatible with one of the expected upstream types for this node.
+        Upstreams fill this node's slots in subscription order, so the first upstream
+        feeds the target's first argument. Without `position`, the upstream fills the
+        first hole left by `unsubscribe_from`, or else goes after the others. An
+        integer `position` places it as a list index would, counting from the end
+        when negative, among this node's fixed slots (filled or not) and the
+        upstreams in its variadic part; a position in the variadic part inserts
+        the upstream there.
+
+        If check_upstream_types is not "off", the upstream node's output type must
+        fit the slot it is assigned to. Fixed slots are filled first and the
+        variadic part (`*args`) takes as few upstreams as possible, so the slots
+        still missing are the rightmost ones. With the check off, or for upstreams
+        and slots of unknown type, the assignment is by count only.
 
         Types are compared recursively with subtype rules, so nested parameters must
         match (``list[int]`` does not feed ``list[str]``) and subclasses are accepted
@@ -304,33 +331,138 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         - subtracting NumPy bool arrays raises ``TypeError``
 
         Raises:
-            ValueError: If upstream node is already subscribed.
-            TypeError: If type checking fails.
+            ValueError: If upstream node is already subscribed, if `position` points
+                at a fixed slot that is already filled, or if this node has no slot
+                left for another upstream.
+            IndexError: If `position` is out of range.
+            TypeError: If no assignment of the upstreams to slots fits their types.
         """
         with self._subscribe_lock, upstream_node._subscribe_lock:
             if upstream_node in self._upstreams:
                 raise ValueError(f"Node {self} already subscribed to {upstream_node}")
 
-            # Type checking if enabled
-            if self.check_upstream_types != "off":
-                expected_upstream = self._upstream_slots.slot_types()
-                # Unknown slots accept any upstream
-                if all(tp is not UNKNOWN for tp in expected_upstream):
-                    upstream_output_type = upstream_node._expected_downstream
-                    # Only check if upstream node has defined output type, and that
-                    # it is compatible with any expected upstream type
-                    if upstream_output_type is not None and not any(
-                        is_type_compatible(upstream_output_type, expected_type)
-                        for expected_type in expected_upstream
-                    ):
-                        raise TypeError(
-                            f"Node {upstream_node} outputs type {upstream_output_type}, "
-                            f"but {self} expects types {expected_upstream}"
-                        )
+            upstreams = list(self._upstreams)
+            if position is None:
+                if None in upstreams:
+                    upstreams[upstreams.index(None)] = upstream_node
+                else:
+                    upstreams.append(upstream_node)
+            else:
+                self._place(upstreams, upstream_node, position)
+
+            layout = self._upstream_slots
+            if not layout.has_variadic and len(upstreams) > layout.fixed_count:
+                raise ValueError(
+                    f"Node {self} has {layout.fixed_count} upstream slots, "
+                    f"all already subscribed"
+                )
+            if self.check_upstream_types != "off" and (
+                self._assign(upstreams, by_type=True) is None
+            ):
+                raise TypeError(
+                    f"Node {self} cannot take {upstream_node} as an upstream here: "
+                    f"upstreams outputting {self._describe_upstreams(upstreams)} "
+                    f"do not fit its slots {layout.describe()} in order"
+                )
 
             upstream_node._last_downstream_gots[self] = -1
-            self._upstreams.append(upstream_node)
-            self._has_upstreams_event.set()
+            self._set_wiring(upstreams)
+
+    def _place(
+        self,
+        upstreams: "list[Node[*tuple[Any, ...], Any] | None]",
+        upstream_node: "Node[*tuple[Any, ...], Any]",
+        position: int,
+    ) -> None:
+        """Puts `upstream_node` at `position` among the fixed slots and variadic upstreams.
+
+        The positions are `upstreams` followed by the fixed slots no upstream reaches.
+        """
+        current = self._assignment(upstreams)
+        filled = sum(slot.fixed for slot in current)
+        size = len(upstreams) + self._upstream_slots.fixed_count - filled
+        index = position + size if position < 0 else position
+        if not 0 <= index < size:
+            raise IndexError(
+                f"Position {position} is out of range for node {self}, "
+                f"which has {size} positions"
+            )
+        if index >= len(upstreams):
+            upstreams.extend([None] * (index + 1 - len(upstreams)))
+            upstreams[index] = upstream_node
+        elif upstreams[index] is None:
+            upstreams[index] = upstream_node
+        elif current[index].fixed:
+            raise ValueError(
+                f"Position {position} of node {self} is already taken by "
+                f"{upstreams[index]}"
+            )
+        else:
+            upstreams.insert(index, upstream_node)
+
+    def _assign(
+        self,
+        upstreams: "Sequence[Node[*tuple[Any, ...], Any] | None]",
+        *,
+        by_type: bool,
+    ) -> tuple[AssignedSlot, ...] | None:
+        """Assigns `upstreams` (`None` for a hole) to slots, by type or by count only."""
+        entries = [
+            HOLE
+            if up is None
+            else UNKNOWN
+            if up._expected_downstream is None
+            else up._expected_downstream
+            for up in upstreams
+        ]
+        fits = is_type_compatible if by_type else _always_fits
+        return self._upstream_slots.assign(entries, fits)
+
+    def _assignment(
+        self, upstreams: "Sequence[Node[*tuple[Any, ...], Any] | None]"
+    ) -> tuple[AssignedSlot, ...]:
+        """The slots `upstreams` currently feed.
+
+        By type unless the check is off. Falls back to counts only if the types no
+        longer fit, which happens only if the check was turned on after subscribing.
+        """
+        if self.check_upstream_types != "off":
+            by_type = self._assign(upstreams, by_type=True)
+            if by_type is not None:
+                return by_type
+        by_count = self._assign(upstreams, by_type=False)
+        if by_count is None:
+            # `subscribe_to` never stores upstreams that cannot be counted into slots.
+            raise RuntimeError(f"Node {self} has upstreams that fit no slots")
+        return by_count
+
+    @property
+    def _upstreams(self) -> "list[Node[*tuple[Any, ...], Any] | None]":
+        """The upstreams in subscription order, `None` for a hole. Do not mutate."""
+        return self._wiring[0]
+
+    def _set_wiring(
+        self, upstreams: "list[Node[*tuple[Any, ...], Any] | None]"
+    ) -> None:
+        self._wiring = (
+            upstreams,
+            self._assignment(upstreams),
+            self.check_upstream_types,
+        )
+        self._wiring_changed.set()
+
+    @staticmethod
+    def _describe_upstreams(
+        upstreams: "Sequence[Node[*tuple[Any, ...], Any] | None]",
+    ) -> str:
+        return (
+            "("
+            + ", ".join(
+                "<hole>" if up is None else repr(up._expected_downstream)
+                for up in upstreams
+            )
+            + ")"
+        )
 
     @deprecated(deprecated_in="0.3.0", details="Use `unsubscribe_from` instead.")
     def unsubscribe(self, subscriber: "Node[*tuple[Any, ...], Any]") -> None:
@@ -338,14 +470,24 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         return subscriber.unsubscribe_from(self)
 
     def unsubscribe_from(self, upstream_node: "Node[*tuple[Any, ...], Any]") -> None:
-        """Unsubscribes this node from a upstream_node"""
+        """Unsubscribes this node from a upstream_node
+
+        An upstream in a fixed slot leaves a hole that keeps its position: the
+        upstreams after it keep feeding the same arguments, and the hole counts as
+        a missing upstream until `subscribe_to` fills it. An upstream in the
+        variadic part is removed, so the target receives one argument fewer.
+        """
         with self._subscribe_lock, upstream_node._subscribe_lock:
             if upstream_node not in self._upstreams:
                 raise ValueError(f"Node {self} not subscribed to {upstream_node}")
+            upstreams = list(self._upstreams)
+            index = upstreams.index(upstream_node)
+            if self._assignment(upstreams)[index].fixed:
+                upstreams[index] = None
+            else:
+                del upstreams[index]
             upstream_node._last_downstream_gots.pop(self)
-            self._upstreams.remove(upstream_node)
-            if not self._upstreams:
-                self._has_upstreams_event.clear()
+            self._set_wiring(upstreams)
 
     def _query_availables(
         self, downstream: "Node[*tuple[Any, ...], Any]", block: bool = True
@@ -379,54 +521,63 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         return data
 
     def _get_from_upstream(self) -> tuple[tuple[*UpstreamT], Timestamp]:
+        datas, timestamp, _ = self._fetch_from_upstream()
+        return datas, timestamp
+
+    def _fetch_from_upstream(
+        self,
+    ) -> tuple[
+        tuple[*UpstreamT],
+        Timestamp,
+        "tuple[tuple[Node[*tuple[Any, ...], Any], object], ...]",
+    ]:
+        """Waits for time-aligned data from the upstreams.
+
+        Returns the data, its timestamp, and for each datum the upstream it came
+        from and the type of the slot it feeds.
+        """
         while True:
-            # The timestamps of processed data available from upstream nodes
-            availables = [up._query_availables(self) for up in self._upstreams]
+            # Cleared before reading the wiring, so a change made after it is not missed.
+            self._wiring_changed.clear()
+            upstreams, slots, level = self._wiring
+            if level != self.check_upstream_types:
+                slots = self._assignment(upstreams)
+            present = [
+                (up, slot) for up, slot in zip(upstreams, slots) if up is not None
+            ]
 
             ### Check on received data from upstream nodes ###
 
+            # Holes and fixed slots no upstream reaches are missing upstreams.
             required = self._upstream_slots.fixed_count
-            if required == 0:
-                if len(availables) == 0:
+            missing = required - sum(slot.fixed for _, slot in present)
+            if missing or not present:
+                if not present:
                     msg = f"Node {self} has no upstream nodes, but requested to get from upstream."
-                    if self.wait_on_no_upstream == "error":
-                        raise ValueError(msg)
-                    elif (
-                        self.wait_on_no_upstream == "warn_once"
-                        and not self.__warn_no_upstream_shown
-                    ) or self.wait_on_no_upstream == "warn_always":
-                        logger.warning(RuntimeWarning(msg))
-                        self.__warn_no_upstream_shown = True
-                    elif self.wait_on_no_upstream == "ignore":
-                        # No data available, return empty data with current timestamp
-                        return ((), time.time())
-                    # Both warning and True will wait for upstream data
-                    self._has_upstreams_event.wait()
-                    continue
-                # len(availables) > 0, proceed normally
-            elif len(availables) < required:
-                msg = f"Node {self} got only {len(availables)} upstream nodes, expected {required}"
+                else:
+                    msg = f"Node {self} is missing {missing} of its {required} fixed upstream nodes"
                 if self.wait_on_no_upstream == "error":
                     raise ValueError(msg)
-                elif self.wait_on_no_upstream in ["warn_once", "warn_always", True]:
+                elif self.wait_on_no_upstream == "ignore":
+                    if not present:
+                        # No data available, return empty data with current timestamp
+                        return ((), time.time(), ())
+                    # Otherwise proceed with the upstreams present
+                else:
                     if (
                         self.wait_on_no_upstream == "warn_once"
                         and not self.__warn_no_upstream_shown
                     ) or self.wait_on_no_upstream == "warn_always":
                         logger.warning(RuntimeWarning(msg))
                         self.__warn_no_upstream_shown = True
-                    if len(self._upstreams) == 0:
-                        self._has_upstreams_event.wait()
-                    else:
-                        self._wait_for_any_upstream_data()
+                    # Both warning and True wait for the wiring to change
+                    self._wiring_changed.wait()
                     continue
-                elif self.wait_on_no_upstream == "ignore" and len(availables) == 0:
-                    # No data available, return empty data with current timestamp
-                    return ((), time.time())
-            # if len(availables) >= required or ignore with some data available, proceed normally
 
             ### Process normally ###
 
+            # The timestamps of processed data available from upstream nodes
+            availables = [up._query_availables(self) for up, _ in present]
             # Find the earliest timestamp among the latest timestamps from all upstream nodes
             min_of_latests = min(available_times[-1] for available_times in availables)
             # Find the closest timestamp to this time point in each upstream node
@@ -450,19 +601,22 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
             # Time alignment successful, retrieve data
             datas = tuple(
                 up._give_data(avai[idx], self)
-                for up, avai, idx in zip(self._upstreams, availables, nearest_index)
+                for (up, _), avai, idx in zip(present, availables, nearest_index)
             )
-            return datas, min_of_latests
+            feeds = tuple((up, slot.type) for up, slot in present)
+            return typing.cast("tuple[*UpstreamT]", datas), min_of_latests, feeds
 
     def _check_data_matches_expected_upstream(
-        self, data: tuple[*UpstreamT], level: TypeCheckLevel
+        self,
+        data: tuple[*UpstreamT],
+        level: TypeCheckLevel,
+        feeds: "tuple[tuple[Node[*tuple[Any, ...], Any], object], ...]",
     ) -> None:
         """
-        Runtime check that the received data from all upstreams matches the expected upstream types.
+        Runtime check that the received data matches the types of the slots it feeds.
         """
         register_checkers()
-        expected_types = self._upstream_slots.types_for(len(data))
-        for i, (datum, expected_type) in enumerate(zip(data, expected_types)):
+        for datum, (upstream, expected_type) in zip(data, feeds, strict=True):
             if expected_type is UNKNOWN:
                 continue
             try:
@@ -473,7 +627,7 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
                 )
             except TypeCheckError as e:
                 raise TypeError(
-                    f"Node {self} received data of type {type(datum)} from upstream {self._upstreams[i]},\n"
+                    f"Node {self} received data of type {type(datum)} from upstream {upstream},\n"
                     f"but expected type {expected_type}.\n"
                     f"Type check failed: {e}"
                 ) from e
@@ -503,9 +657,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         return used
 
     def _before_target(self) -> tuple[tuple[*UpstreamT], Timestamp]:
-        datas, min_of_latests = self._get_from_upstream()
+        datas, min_of_latests, feeds = self._fetch_from_upstream()
         if (level := self.check_upstream_types) != "off":
-            self._check_data_matches_expected_upstream(datas, level)
+            self._check_data_matches_expected_upstream(datas, level, feeds)
         # Processing time starts only now, so waiting for upstream is not counted
         self._process_start = time.perf_counter()
         return datas, min_of_latests
@@ -564,7 +718,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
 
     def _wait_for_any_upstream_data(self) -> None:
         """Wait for new data to be available from any upstream node"""
-        if not len(self._upstreams):
+        upstreams = [up for up in self._upstreams if up is not None]
+        if not upstreams:
             raise ValueError("No upstream nodes available")
 
         # Create waiting threads to monitor new data from any upstream node
@@ -577,7 +732,7 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
             result_event.set()  # Set the result event when new data is available from any upstream node
 
         # Create monitoring threads for each upstream node
-        for upstream in self._upstreams:
+        for upstream in upstreams:
             t = threading.Thread(target=upstream_watcher, args=(upstream,), daemon=True)
             t.start()
             threads.append(t)

@@ -193,7 +193,7 @@ class TestNodeMultipleUpstreams(unittest.TestCase):
         self.up2 = Node(target=lambda _: "up2_data")
         self.up3 = Node(target=lambda _: "up3_data")
         self.downstream = Node(
-            target=lambda datas: tuple(datas), acceptable_time_bias=1.5
+            target=lambda *datas: tuple(datas), acceptable_time_bias=1.5
         )
 
         # Subscribe downstream to all upstreams
@@ -289,7 +289,10 @@ class TestNodeMultipleToMultiple(unittest.TestCase):
         # Verify whether the final state is reasonable
         for i, downstream in enumerate(self.downstreams):
             with self.subTest(downstream=i):
-                self.assertEqual(len(downstream._upstreams), 0)
+                # Unsubscribing from a fixed slot leaves a hole (`None`).
+                self.assertEqual(
+                    [up for up in downstream._upstreams if up is not None], []
+                )
         for i, upstream in enumerate(self.upstreams):
             with self.subTest(upstream=i):
                 self.assertEqual(len(upstream._last_downstream_gots), 0)

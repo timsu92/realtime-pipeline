@@ -151,9 +151,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         self._process_start: float | None = None
 
         # node connections
-        self._last_downstream_gots: dict[Node, Timestamp] = {}
+        self._last_downstream_gots: dict[Node[*tuple[Any, ...], Any], Timestamp] = {}
         self._subscribe_lock = threading.Lock()
-        self._upstreams: list[Node] = []
+        self._upstreams: list[Node[*tuple[Any, ...], Any]] = []
         self._has_upstreams_event = threading.Event()
         self.acceptable_time_bias: float = acceptable_time_bias
         self._check_upstream_types: TypeCheckLevel = _to_type_check_level(
@@ -298,7 +298,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
             if not self._upstreams:
                 self._has_upstreams_event.clear()
 
-    def _query_availables(self, downstream: "Node", block=True) -> list[Timestamp]:
+    def _query_availables(
+        self, downstream: "Node[*tuple[Any, ...], Any]", block: bool = True
+    ) -> list[Timestamp]:
         """Tries to query available data timestamps for the downstream node.
         If `block` is True, it will return with currently available timestamps or block until one is available.
         If `block` is False, it will return immediately with available timestamps or an empty list.
@@ -315,7 +317,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         read_lock.release()
         return availables
 
-    def _give_data(self, timestamp: Timestamp, subscriber: "Node") -> DownstreamT:
+    def _give_data(
+        self, timestamp: Timestamp, subscriber: "Node[*tuple[Any, ...], Any]"
+    ) -> DownstreamT:
         # thread-safe
         data = self._data[timestamp]
         # Mark as used *before* advancing the downstream's position: cleanup treats
@@ -512,10 +516,10 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
             raise ValueError("No upstream nodes available")
 
         # Create waiting threads to monitor new data from any upstream node
-        threads = []
+        threads: list[threading.Thread] = []
         result_event = threading.Event()
 
-        def upstream_watcher(upstream: "Node"):
+        def upstream_watcher(upstream: "Node[*tuple[Any, ...], Any]") -> None:
             upstream._new_data_available.clear()
             upstream._new_data_available.wait()
             result_event.set()  # Set the result event when new data is available from any upstream node

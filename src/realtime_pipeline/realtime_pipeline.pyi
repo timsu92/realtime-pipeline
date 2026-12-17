@@ -24,9 +24,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
     _used_data_time: list[Timestamp]
     _used_data_time_lock: Incomplete
     _process_start: float | None
-    _last_downstream_gots: dict[Node, Timestamp]
+    _last_downstream_gots: dict[Node[*tuple[Any, ...], Any], Timestamp]
     _subscribe_lock: Incomplete
-    _upstreams: list[Node]
+    _upstreams: list[Node[*tuple[Any, ...], Any]]
     _has_upstreams_event: Incomplete
     acceptable_time_bias: float
     _check_upstream_types: TypeCheckLevel
@@ -131,13 +131,15 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
     def unsubscribe_from(self, upstream_node: Node[*tuple[Any, ...], Any]) -> None:
         """Unsubscribes this node from a upstream_node"""
     def _query_availables(
-        self, downstream: Node, block: bool = True
+        self, downstream: Node[*tuple[Any, ...], Any], block: bool = True
     ) -> list[Timestamp]:
         """Tries to query available data timestamps for the downstream node.
         If `block` is True, it will return with currently available timestamps or block until one is available.
         If `block` is False, it will return immediately with available timestamps or an empty list.
         """
-    def _give_data(self, timestamp: Timestamp, subscriber: Node) -> DownstreamT: ...
+    def _give_data(
+        self, timestamp: Timestamp, subscriber: Node[*tuple[Any, ...], Any]
+    ) -> DownstreamT: ...
     def _get_from_upstream(self) -> tuple[tuple[*UpstreamT], Timestamp]: ...
     def _check_data_matches_expected_upstream(
         self, data: tuple[*UpstreamT], level: TypeCheckLevel

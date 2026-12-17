@@ -182,6 +182,100 @@ assert_type(
 )
 Node(target=nine_first_plain, wait_on_no_upstream="ignore")  # pyright: ignore[reportCallIssue, reportArgumentType]
 
+# Past the cap, parameters with defaults need no `| Missing` either, and every
+# parameter still becomes a slot.
+
+
+def ten_defaults(
+    a: int | Missing,
+    b: int | Missing,
+    c: int | Missing,
+    d: int | Missing,
+    e: int | Missing,
+    f: int | Missing,
+    g: int | Missing,
+    h: int = 0,
+    i: str = "i",
+    j: bytes = b"",
+) -> float: ...
+
+
+def nine_defaults_from_second(
+    a: int | Missing,
+    b: int = 0,
+    c: int = 0,
+    d: int = 0,
+    e: int = 0,
+    f: int = 0,
+    g: int = 0,
+    h: int = 0,
+    i: str = "i",
+) -> float: ...
+
+
+def nine_last_default(
+    a: int | Missing,
+    b: int | Missing,
+    c: int | Missing,
+    d: int | Missing,
+    e: int | Missing,
+    f: int | Missing,
+    g: int | Missing,
+    h: int | Missing,
+    i: str = "i",
+) -> float: ...
+
+
+def nine_defaults_first_plain(
+    a: int,
+    b: int = 0,
+    c: int = 0,
+    d: int = 0,
+    e: int = 0,
+    f: int = 0,
+    g: int = 0,
+    h: int = 0,
+    i: str = "i",
+) -> float: ...
+
+
+assert_type(
+    Node(target=ten_defaults, wait_on_no_upstream="ignore"),
+    Node[
+        int | Missing,
+        int | Missing,
+        int | Missing,
+        int | Missing,
+        int | Missing,
+        int | Missing,
+        int | Missing,
+        int,
+        str,
+        bytes,
+        float,
+    ],
+)
+assert_type(
+    Node(target=nine_defaults_from_second, wait_on_no_upstream="ignore"),
+    Node[int | Missing, int, int, int, int, int, int, int, str, float],
+)
+assert_type(
+    Node(target=nine_last_default, wait_on_no_upstream="ignore"),
+    Node[
+        int | Missing,
+        int | Missing,
+        int | Missing,
+        int | Missing,
+        int | Missing,
+        int | Missing,
+        int | Missing,
+        int | Missing,
+        str,
+        float,
+    ],
+)
+Node(target=nine_defaults_first_plain, wait_on_no_upstream="ignore")  # pyright: ignore[reportCallIssue, reportArgumentType]
+
 # `*args` targets: the variadic shape is inferred, and a variadic element lacking
 # `| Missing` is deprecated rather than an error.
 
@@ -208,6 +302,70 @@ assert_type(
 )
 Node(target=fan_plain_rest, wait_on_no_upstream="ignore")  # pyright: ignore[reportDeprecated]
 Node(target=fan_plain_prefix, wait_on_no_upstream="ignore")  # pyright: ignore[reportCallIssue, reportArgumentType]
+
+# Parameters with defaults may come before `*args`, and need no `| Missing`.
+
+
+def fan_default(a: int | Missing, b: int = 1, *rest: str | Missing) -> float: ...
+
+
+def fan_defaults_two(
+    a: int | Missing, b: int = 1, c: bytes = b"", *rest: str | Missing
+) -> float: ...
+
+
+def fan_defaults_only(a: int = 1, *rest: str | Missing) -> float: ...
+
+
+def fan_eight_defaults(
+    a: int | Missing,
+    b: int | Missing,
+    c: int | Missing,
+    d: int | Missing,
+    e: int | Missing,
+    f: int | Missing,
+    g: int = 0,
+    h: str = "h",
+    *rest: str | Missing,
+) -> None: ...
+
+
+def fan_default_plain_rest(a: int | Missing, b: int = 1, *rest: str) -> float: ...
+
+
+def fan_default_plain_prefix(a: int, b: int = 1, *rest: str | Missing) -> float: ...
+
+
+assert_type(
+    Node(target=fan_default, wait_on_no_upstream="ignore"),
+    Node[int | Missing, int, *tuple[str | Missing, ...], float],
+)
+assert_type(
+    Node(target=fan_defaults_two, wait_on_no_upstream="ignore"),
+    Node[int | Missing, int, bytes, *tuple[str | Missing, ...], float],
+)
+assert_type(
+    Node(target=fan_defaults_only, wait_on_no_upstream="ignore"),
+    Node[int, *tuple[str | Missing, ...], float],
+)
+assert_type(
+    Node(target=fan_eight_defaults, wait_on_no_upstream="ignore"),
+    Node[
+        int | Missing,
+        int | Missing,
+        int | Missing,
+        int | Missing,
+        int | Missing,
+        int | Missing,
+        int,
+        str,
+        *tuple[str | Missing, ...],
+        None,
+    ],
+)
+deprecated_fan = Node(target=fan_default_plain_rest, wait_on_no_upstream="ignore")  # pyright: ignore[reportDeprecated]
+assert_type(deprecated_fan, Node[int | Missing, int, *tuple[str, ...], float])
+Node(target=fan_default_plain_prefix, wait_on_no_upstream="ignore")  # pyright: ignore[reportCallIssue, reportArgumentType]
 
 # Explicit parameters and subclasses must also spell `| Missing`.
 

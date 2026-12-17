@@ -20,7 +20,9 @@ import subprocess
 import sys
 import tempfile
 import textwrap
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 from mypy.stubgen import generate_stubs, parse_options
 
@@ -84,8 +86,8 @@ OVERLOAD_CAP = 8
 """How many leading target parameters the `"ignore"` overloads check for `| Missing`.
 
 Each fixed arity up to the cap, and each fixed prefix before `*args`, gets its own
-overload. Targets with more parameters still have the first `OVERLOAD_CAP` checked
-and keep the types of the rest.
+overload. Targets with more parameters still have the first `OVERLOAD_CAP` checked,
+except those with defaults, and keep the types of the rest.
 """
 
 OVERLOAD_IMPORTS = (
@@ -96,56 +98,123 @@ OVERLOAD_TYPE_VARS = (
     + "_V = TypeVar('_V')\n_R = TypeVar('_R')\n_Rest = TypeVarTuple('_Rest')\n"
 )
 
-
-def _defaults_protocol_name(arity: int, defaults: int) -> str:
-    return f"_Target{arity}With{defaults}Defaults"
-
-
-def _defaults_protocols() -> str:
-    """Callback protocols for targets whose trailing parameters have defaults.
-
-    A plain `Callable[[...], R]` cannot say that a parameter has a default, so
-    each arity up to the cap gets one protocol per number of trailing defaults.
-    Parameters are positional-only, so any parameter names match. pyright
-    requires the parameter type variables to be contravariant and the return
-    type variable covariant.
-    """
-    type_vars = (
-        "".join(
-            f"_P{i}_contra = TypeVar('_P{i}_contra', contravariant=True)\n"
-            for i in range(1, OVERLOAD_CAP + 1)
-        )
-        + "_R_co = TypeVar('_R_co', covariant=True)\n"
-    )
-    protocols: list[str] = []
-    for arity in range(1, OVERLOAD_CAP + 1):
-        for defaults in range(1, arity + 1):
-            params = [
-                f"p{i}: _P{i}_contra" + (" = ..." if i > arity - defaults else "")
-                for i in range(1, arity + 1)
-            ]
-            type_params = ", ".join(
-                [*(f"_P{i}_contra" for i in range(1, arity + 1)), "_R_co"]
-            )
-            protocols.append(
-                f"class {_defaults_protocol_name(arity, defaults)}"
-                f"(Protocol[{type_params}]):\n"
-                f"    def __call__(self, {', '.join(params)}, /) -> _R_co: ...\n"
-            )
-    return type_vars + "\n" + "\n".join(protocols)
-
-
 DEPRECATED_PLAIN_VARIADIC = "annotate *args as `X | Missing`"
 NON_IGNORE_POLICIES = 'Literal[True, "warn_once", "warn_always", "error"] | None'
 
+Variadic = Literal["missing", "plain", "rest"]
+"""How a target's `*args` is typed in an overload.
 
-def _ignore_shapes() -> list[tuple[list[str], str | None, int]]:
-    """The upstream shapes of the `"ignore"` overloads, in resolution order.
+- `"missing"`: `*args: V | Missing`, the form `"ignore"` asks for.
+- `"plain"`: `*args: V`, accepted but deprecated.
+- `"rest"`: any types, one per parameter, for targets past the cap.
+"""
 
-    Each shape is the list of upstream types (with an unpacked variadic part
-    written as `*tuple[...]`), the deprecation message, if any, and how many
-    trailing parameters have defaults. A parameter with a default receives the
-    default instead of `MISSING`, so its type needs no `Missing`.
+# Per variadic form: the unpacked part of the node's upstream types, and the
+# type argument a callback protocol takes for `*args`.
+_VARIADIC_UPSTREAMS: dict[Variadic, str] = {
+    "missing": "*tuple[_V | Missing, ...]",
+    "plain": "*tuple[_V, ...]",
+    "rest": "*_Rest",
+}
+_VARIADIC_TYPE_ARGS: dict[Variadic, str] = {
+    "missing": "_V | Missing",
+    "plain": "_V",
+    "rest": "*_Rest",
+}
+# The two `*args` forms that take one type argument share a protocol.
+_PROTOCOL_SUFFIXES: dict[Variadic | None, str] = {
+    None: "",
+    "missing": "AndArgs",
+    "plain": "AndArgs",
+    "rest": "AndRest",
+}
+
+
+@dataclass(frozen=True)
+class _IgnoreShape:
+    """The target an `"ignore"` overload accepts, and the node it infers.
+
+    The target has `arity` positional parameters before its `*args`, if any.
+    The first `checked` must accept `Missing`, and the last `defaults` have
+    defaults. A parameter with a default receives the default instead of
+    `MISSING`, so its type needs no `Missing`. Parameters between the two groups
+    lie past the cap and keep their types unchecked.
+    """
+
+    arity: int
+    checked: int
+    defaults: int = 0
+    variadic: Variadic | None = None
+
+    @property
+    def fixed(self) -> list[str]:
+        """The upstream types of the parameters before `*args`."""
+        return [
+            f"_A{i} | Missing" if i <= self.checked else f"_A{i}"
+            for i in range(1, self.arity + 1)
+        ]
+
+    @property
+    def upstreams(self) -> list[str]:
+        """The node's upstream types, `*args` written as an unpacked part."""
+        if self.variadic is None:
+            return self.fixed
+        return [*self.fixed, _VARIADIC_UPSTREAMS[self.variadic]]
+
+    @property
+    def deprecation(self) -> str | None:
+        return DEPRECATED_PLAIN_VARIADIC if self.variadic == "plain" else None
+
+    @property
+    def protocol(self) -> str | None:
+        """The callback protocol the target must match, if `Callable` cannot say it.
+
+        `Callable` cannot mark a parameter as having a default, so shapes with
+        defaults need a protocol.
+        """
+        if not self.defaults:
+            return None
+        suffix = _PROTOCOL_SUFFIXES[self.variadic]
+        return f"_Target{self.arity}With{self.defaults}Defaults{suffix}"
+
+    @property
+    def target_type(self) -> str:
+        if self.protocol is None:
+            return f"Callable[[{', '.join(self.upstreams)}], _R]"
+        type_args = self.fixed
+        if self.variadic is not None:
+            type_args = [*type_args, _VARIADIC_TYPE_ARGS[self.variadic]]
+        return f"{self.protocol}[{', '.join([*type_args, '_R'])}]"
+
+    def protocol_definition(self) -> str:
+        """Defines `self.protocol`.
+
+        Parameters are positional-only, so any parameter names match. pyright
+        requires the parameter type variables to be contravariant and the return
+        type variable covariant. `*args: *_Rest` keeps the invariant
+        `TypeVarTuple`, which pyright accepts.
+        """
+        params = [
+            f"p{i}: _P{i}_contra" + (" = ..." if i > self.arity - self.defaults else "")
+            for i in range(1, self.arity + 1)
+        ]
+        type_params = [f"_P{i}_contra" for i in range(1, self.arity + 1)]
+        if self.variadic == "rest":
+            type_params.append("*_Rest")
+            params += ["/", "*args: *_Rest"]
+        elif self.variadic is not None:
+            type_params.append("_V_contra")
+            params += ["/", "*args: _V_contra"]
+        else:
+            params.append("/")
+        return (
+            f"class {self.protocol}(Protocol[{', '.join([*type_params, '_R_co'])}]):\n"
+            f"    def __call__(self, {', '.join(params)}) -> _R_co: ...\n"
+        )
+
+
+def _ignore_shapes() -> list[_IgnoreShape]:
+    """The shapes of the `"ignore"` overloads, in resolution order.
 
     pyright takes the first overload that matches, so the order decides the
     inferred shape:
@@ -153,37 +222,63 @@ def _ignore_shapes() -> list[tuple[list[str], str | None, int]]:
     - `*args` targets come first, because a function taking `*args` also matches
       every fixed-arity `Callable`. Their fixed prefixes go from short to long,
       since a longer prefix also matches a target with fewer leading parameters.
-    - Fixed arities go from long to short, since a shorter `Callable` also matches
-      a target whose extra parameters have defaults, and those are slots too.
-      Each arity requires `Missing` on every parameter first, then on all but the
-      last 1, 2, ... parameters, which must have defaults instead.
-    - Beyond the cap, the first `OVERLOAD_CAP` parameters still need `Missing`.
+      Each prefix requires `Missing` on every parameter first, then on all but
+      the last 1, 2, ... parameters, which must have defaults instead.
+    - Targets with more than `OVERLOAD_CAP` parameters come next, and before the
+      fixed arities, because a target whose trailing parameters have defaults
+      also matches every shorter fixed arity down to its first default, which
+      would cut the shape off. The first `OVERLOAD_CAP` parameters need `Missing`
+      up to the first default.
+    - Fixed arities go from long to short for the same reason. Each arity
+      requires `Missing` on every parameter first, then on all but the last 1,
+      2, ... parameters.
     - A target without parameters needs nothing, and is checked last because any
       `*args` target matches it too.
     """
-    missing = [f"_A{i} | Missing" for i in range(1, OVERLOAD_CAP + 1)]
-    shapes: list[tuple[list[str], str | None, int]] = []
+    shapes: list[_IgnoreShape] = []
+    for variadic in ("missing", "plain"):
+        shapes += [
+            _IgnoreShape(arity, arity - defaults, defaults, variadic)
+            for arity in range(OVERLOAD_CAP + 1)
+            for defaults in range(arity + 1)
+        ]
+    # Past the cap, the parameter right after the first `OVERLOAD_CAP` is never
+    # checked, and has a default whenever an earlier one does.
+    shapes.append(_IgnoreShape(OVERLOAD_CAP + 1, OVERLOAD_CAP, variadic="rest"))
     shapes += [
-        (missing[:k] + ["*tuple[_V | Missing, ...]"], None, 0)
-        for k in range(OVERLOAD_CAP + 1)
-    ]
-    shapes += [
-        (missing[:k] + ["*tuple[_V, ...]"], DEPRECATED_PLAIN_VARIADIC, 0)
-        for k in range(OVERLOAD_CAP + 1)
-    ]
-    shapes += [
-        (
-            missing[: k - defaults]
-            + [f"_A{i}" for i in range(k - defaults + 1, k + 1)],
-            None,
-            defaults,
+        _IgnoreShape(
+            OVERLOAD_CAP + 1, OVERLOAD_CAP - defaults, defaults + 1, variadic="rest"
         )
-        for k in range(OVERLOAD_CAP, 0, -1)
-        for defaults in range(k + 1)
+        for defaults in range(1, OVERLOAD_CAP + 1)
     ]
-    shapes.append((missing + [f"_A{OVERLOAD_CAP + 1}", "*_Rest"], None, 0))
-    shapes.append(([], None, 0))
+    shapes += [
+        _IgnoreShape(arity, arity - defaults, defaults)
+        for arity in range(OVERLOAD_CAP, 0, -1)
+        for defaults in range(arity + 1)
+    ]
+    shapes.append(_IgnoreShape(0, 0))
     return shapes
+
+
+def _defaults_protocols(shapes: list[_IgnoreShape]) -> str:
+    """The type variables and callback protocols the shapes with defaults need."""
+    with_protocol = {
+        shape.protocol: shape for shape in shapes if shape.protocol is not None
+    }
+    max_arity = max(shape.arity for shape in with_protocol.values())
+    type_vars = (
+        "".join(
+            f"_P{i}_contra = TypeVar('_P{i}_contra', contravariant=True)\n"
+            for i in range(1, max_arity + 1)
+        )
+        + "_V_contra = TypeVar('_V_contra', contravariant=True)\n"
+        + "_R_co = TypeVar('_R_co', covariant=True)\n"
+    )
+    return (
+        type_vars
+        + "\n"
+        + "\n".join(shape.protocol_definition() for shape in with_protocol.values())
+    )
 
 
 def _expr(source: str) -> ast.expr:
@@ -212,7 +307,9 @@ def _set_param(
     raise ValueError(f"__init__ has no parameter {name!r}")
 
 
-def _init_overloads(init: ast.FunctionDef) -> list[ast.FunctionDef]:
+def _init_overloads(
+    init: ast.FunctionDef, shapes: list[_IgnoreShape]
+) -> list[ast.FunctionDef]:
     """Builds the overloads of `Node.__init__` from stubgen's single signature."""
 
     def variant(
@@ -240,22 +337,16 @@ def _init_overloads(init: ast.FunctionDef) -> list[ast.FunctionDef]:
         # Without a target, the node overrides `run` and nothing can be checked.
         variant(None, ("None", "None"), None),
     ]
-    for upstreams, deprecation, defaults in _ignore_shapes():
-        upstream_list = ", ".join(upstreams)
-        self_type = f"Node[{upstream_list}, _R]" if upstreams else "Node[_R]"
-        target_type = (
-            f"{_defaults_protocol_name(len(upstreams), defaults)}[{upstream_list}, _R]"
-            if defaults
-            else f"Callable[[{upstream_list}], _R]"
-        )
+    for shape in shapes:
+        self_type = f"Node[{', '.join([*shape.upstreams, '_R'])}]"
         overloads.append(
             variant(
                 self_type,
                 # `...` because `target` comes after `acceptable_time_bias`, which
                 # has a default; the overload without a target catches omission.
-                (target_type, "..."),
+                (shape.target_type, "..."),
                 ('Literal["ignore"]', None),
-                deprecation,
+                shape.deprecation,
             )
         )
     # Other policies never pass `MISSING`, so the target keeps its own types.
@@ -287,10 +378,11 @@ def inject_init_overloads(stub: str) -> str:
     )
     assert init.end_lineno is not None and not init.decorator_list
 
+    shapes = _ignore_shapes()
     indent = " " * init.col_offset
     overloads = "\n".join(
         textwrap.indent(ast.unparse(ast.fix_missing_locations(overload)), indent)
-        for overload in _init_overloads(init)
+        for overload in _init_overloads(init, shapes)
     )
 
     # mypy, which stubtest runs, gives up checking this many overloads for
@@ -305,7 +397,7 @@ def inject_init_overloads(stub: str) -> str:
 
     stub, count = re.subn(
         r"^DownstreamT = TypeVar\(.*\)\n",
-        lambda match: match.group(0) + OVERLOAD_TYPE_VARS + _defaults_protocols(),
+        lambda match: match.group(0) + OVERLOAD_TYPE_VARS + _defaults_protocols(shapes),
         stub,
         count=1,
         flags=re.MULTILINE,

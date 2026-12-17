@@ -398,7 +398,13 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
                 else:
                     upstreams.append(upstream_node)
             else:
-                self._place(upstreams, upstream_node, position)
+                upstreams = self._upstream_slots.place(
+                    upstreams,
+                    self._assignment(upstreams),
+                    upstream_node,
+                    position,
+                    owner=self,
+                )
 
             layout = self._upstream_slots
             if not layout.has_variadic and len(upstreams) > layout.fixed_count:
@@ -417,45 +423,6 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
 
             upstream_node._last_downstream_gots[self] = -1
             self._set_wiring(upstreams)
-
-    def _place(
-        self,
-        upstreams: "list[Node[*tuple[Any, ...], Any] | None]",
-        upstream_node: "Node[*tuple[Any, ...], Any]",
-        position: int,
-    ) -> None:
-        """Puts `upstream_node` at `position` among the fixed slots and variadic upstreams.
-
-        The positions are `upstreams` followed by the fixed slots no upstream reaches.
-        Every position from the start of the variadic part to the one right after its
-        end inserts into it, so the first trailing fixed slot also inserts there.
-        """
-        layout = self._upstream_slots
-        current = self._assignment(upstreams)
-        filled = sum(slot.fixed for slot in current)
-        size = len(upstreams) + layout.fixed_count - filled
-        index = position + size if position < 0 else position
-        variadic_start = len(layout.leading)
-        variadic_end = variadic_start + sum(not slot.fixed for slot in current)
-        if not 0 <= index < size:
-            raise IndexError(
-                f"Position {position} is out of range for node {self}, "
-                f"which has {size} positions"
-            )
-        if index >= len(upstreams):
-            upstreams.extend([None] * (index + 1 - len(upstreams)))
-            upstreams[index] = upstream_node
-        elif upstreams[index] is None:
-            upstreams[index] = upstream_node
-        elif current[index].fixed and not (
-            layout.has_variadic and variadic_start <= index <= variadic_end
-        ):
-            raise ValueError(
-                f"Position {position} of node {self} is already taken by "
-                f"{upstreams[index]}"
-            )
-        else:
-            upstreams.insert(index, upstream_node)
 
     def _assign(
         self,
@@ -607,9 +574,7 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
 
             # Holes and fixed slots no upstream reaches are missing upstreams.
             required = self._upstream_slots.fixed_count
-            missing = required - sum(
-                slot.fixed for up, slot in zip(upstreams, slots) if up is not None
-            )
+            missing = upstreams.count(None) + len(self._upstream_slots.unreached(slots))
             if missing or not present:
                 if not present:
                     msg = f"Node {self} has no upstream nodes, but requested to get from upstream."

@@ -7,9 +7,21 @@ import typing
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from types import FunctionType, GenericAlias, MethodType, NoneType
-from typing import Annotated, Any, Final, TypeVarTuple, Unpack, get_args, get_origin
+from typing import (
+    Annotated,
+    Any,
+    Final,
+    TypeVar,
+    TypeVarTuple,
+    Unpack,
+    get_args,
+    get_origin,
+)
 
 from realtime_pipeline.utils.typings import is_type_compatible
+
+
+_E = TypeVar("_E")
 
 
 class _Unknown:
@@ -108,6 +120,53 @@ class SlotLayout:
         """
         filled = sum(slot.fixed for slot in assigned)
         return (*self.leading, *self.trailing)[filled:]
+
+    def place(
+        self,
+        entries: Sequence[_E | None],
+        assigned: Sequence["AssignedSlot"],
+        entry: _E,
+        position: int,
+        owner: object,
+    ) -> list[_E | None]:
+        """`entries` (`None` for a hole) with `entry` put at the list index `position`.
+
+        The positions are `entries` followed by the fixed slots they do not reach
+        (`assigned` is their assignment). A hole or an unreached slot is filled.
+        Every position from the start of the variadic part to the one right after
+        its end inserts into the variadic part, so with an empty variadic part the
+        first trailing fixed slot inserts too, if it is filled. Raises `IndexError`
+        out of range, and `ValueError` at any other filled fixed slot; `owner`
+        names the node in the messages.
+        """
+        size = len(entries) + len(self.unreached(assigned))
+        index = position + size if position < 0 else position
+        if not 0 <= index < size:
+            raise IndexError(
+                f"Position {position} is out of range for node {owner}, "
+                f"which has {size} positions"
+            )
+        placed = list(entries)
+        if index >= len(placed):
+            placed.extend([None] * (index + 1 - len(placed)))
+            placed[index] = entry
+        elif placed[index] is None:
+            placed[index] = entry
+        elif assigned[index].fixed and not self._inserts_at(index, assigned):
+            raise ValueError(
+                f"Position {position} of node {owner} is already taken by "
+                f"{placed[index]}"
+            )
+        else:
+            placed.insert(index, entry)
+        return placed
+
+    def _inserts_at(self, index: int, assigned: Sequence["AssignedSlot"]) -> bool:
+        """Whether `index` is from the start of the variadic part to right after its end."""
+        if not self.has_variadic:
+            return False
+        start = len(self.leading)
+        return start <= index <= start + sum(not slot.fixed for slot in assigned)
 
 
 class _Hole:

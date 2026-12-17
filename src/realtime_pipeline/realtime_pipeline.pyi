@@ -5338,18 +5338,6 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
             IndexError: If `position` is out of range.
             TypeError: If no assignment of the upstreams to slots fits their types.
         """
-    def _place(
-        self,
-        upstreams: list[Node[*tuple[Any, ...], Any] | None],
-        upstream_node: Node[*tuple[Any, ...], Any],
-        position: int,
-    ) -> None:
-        """Puts `upstream_node` at `position` among the fixed slots and variadic upstreams.
-
-        The positions are `upstreams` followed by the fixed slots no upstream reaches.
-        Every position from the start of the variadic part to the one right after its
-        end inserts into it, so the first trailing fixed slot also inserts there.
-        """
     def _assign(
         self, upstreams: Sequence[Node[*tuple[Any, ...], Any] | None], *, by_type: bool
     ) -> tuple[AssignedSlot, ...] | None:

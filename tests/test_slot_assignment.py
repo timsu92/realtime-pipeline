@@ -188,6 +188,43 @@ class TestPosition(unittest.TestCase):
         node.subscribe_to(source(int, 2), position=-1)
         self.assertEqual(received(node, recorder), (1, "v", "c", "b", 2))
 
+    def test_position_right_after_a_variadic_part_at_the_end_appends_to_it(self):
+        # Nothing follows the variadic part, so the position right after its end
+        # is one past the last: 0 for an empty node, 2 for [A, V].
+        recorder = Recorder()
+        node = Node[*tuple[str, ...], None](target=recorder, wait_on_no_upstream=True)
+        node.subscribe_to(source(str, "a"), position=0)
+        node.subscribe_to(source(str, "b"), position=1)
+        self.assertEqual(received(node, recorder), ("a", "b"))
+
+        recorder = Recorder()
+        node = Node[int, *tuple[str, ...], None](
+            target=recorder, wait_on_no_upstream=True
+        )
+        node.subscribe_to(source(int, 1))
+        node.subscribe_to(source(str, "a"))
+        node.subscribe_to(source(str, "c"), position=2)
+        self.assertEqual(received(node, recorder), (1, "a", "c"))
+
+    def test_negative_position_never_appends(self):
+        # Like `list.insert`, -1 is the last position, so it inserts before V.
+        recorder = Recorder()
+        node = Node[int, *tuple[str, ...], None](
+            target=recorder, wait_on_no_upstream=True
+        )
+        node.subscribe_to(source(int, 1))
+        node.subscribe_to(source(str, "b"))
+        node.subscribe_to(source(str, "a"), position=-1)
+        self.assertEqual(received(node, recorder), (1, "a", "b"))
+        for position in (4, -4):
+            with (
+                self.subTest(position=position),
+                self.assertRaisesRegex(
+                    IndexError, rf"Position {position} is out of range"
+                ),
+            ):
+                node.subscribe_to(source(str), position=position)
+
     def test_occupied_fixed_slot_raises_value_error(self):
         node = self.three_slots(Recorder())
         node.subscribe_to(source(int, name="occupant"), position=1)

@@ -120,13 +120,16 @@ class SlotLayout:
         (`assigned` is their assignment). A hole or an unreached slot is filled.
         Every position from the start of the variadic part to the one right after
         its end inserts into the variadic part, so with an empty variadic part the
-        first trailing fixed slot inserts too, if it is filled. Raises `IndexError`
-        out of range, and `ValueError` at any other filled fixed slot; `owner`
-        names the node in the messages.
+        first trailing fixed slot inserts too, if it is filled. When nothing follows
+        the variadic part, the position right after its end is one past the last,
+        which only a non-negative `position` reaches: as with `list.insert`, -1 is
+        the last position. Raises `IndexError` out of range, and `ValueError` at
+        any other filled fixed slot; `owner` names the node in the messages.
         """
         size = len(entries) + len(self.unreached(assigned))
         index = position + size if position < 0 else position
-        if not 0 <= index < size:
+        appends = position >= 0 and self._inserts_at(index, assigned)
+        if not (0 <= index < size or (index == size and appends)):
             raise IndexError(
                 f"Position {position} is out of range for node {owner}, "
                 f"which has {size} positions"

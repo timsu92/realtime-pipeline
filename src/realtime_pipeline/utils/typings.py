@@ -1,9 +1,10 @@
 import inspect
-from types import UnionType
-from typing import Any, Union, get_args, get_origin
+from collections.abc import Mapping
+from types import NoneType, UnionType
+from typing import Any, TypeGuard, TypeVar, Union, cast, get_args, get_origin
 
 
-def _is_union_origin(origin: Any) -> bool:
+def _is_union_origin(origin: object) -> bool:
     """Whether ``origin`` (from ``get_origin``) denotes a union type.
 
     ``Optional[X]`` / ``Union[X, Y]`` report ``typing.Union`` while ``X | Y``
@@ -12,72 +13,146 @@ def _is_union_origin(origin: Any) -> bool:
     return origin is Union or origin is UnionType
 
 
-def is_type_compatible(actual_type: type, expected_type: type) -> bool:
-    """Check if actual_type is compatible with expected_type.
+def _is_class(obj: object) -> TypeGuard[type]:
+    return isinstance(obj, type)
 
-    Args:
-        actual_type: The type that is actually provided (e.g., from upstream node)
-        expected_type: The type that is expected (e.g., by downstream node)
 
-    Returns:
-        True if actual_type is compatible with expected_type, False otherwise.
+def is_type_compatible(actual_type: object, expected_type: object) -> bool:
+    """Whether data declared as ``actual_type`` may flow where ``expected_type`` is expected.
 
-    Compatibility rules:
-    - Direct equality: int == int
-    - Concrete type to Optional: int is compatible with Optional[int]
-      (because int can be used where Optional[int] is expected)
-    - Optional to concrete: Optional[int] is NOT compatible with int
-      (because Optional[int] might be None)
-    - Generic types: NDArray[np.uint8] is compatible with NDArray
-      (specialized type is compatible with generic type if origins match)
+    Subtype rules are applied recursively at every nesting level, every type
+    parameter being treated as covariant:
+
+    - Downstream wildcards accept anything: ``Any``, ``object`` and an unbound
+      ``TypeVar``. A bare class such as ``list`` accepts every parameterisation
+      of itself and its subclasses, and ``dict[str, Any]`` checks only the keys.
+    - An upstream that explicitly declares ``Any`` is accepted only by a
+      downstream that accepts anything at that position.
+    - An upstream ``TypeVar`` says nothing about the data, so it is not checked.
+    - Unions: every member of an upstream union must be accepted by the
+      downstream, and a downstream union accepts what any of its members accepts.
+    - Classes: subclasses are accepted (``bool`` → ``int``). Type parameters are
+      followed up the upstream's base chain through ``__orig_bases__``; when the
+      chain does not reveal them, only the classes are compared.
     """
-    # Direct equality
+    actual_type = _normalize(actual_type)
+    expected_type = _normalize(expected_type)
     if actual_type == expected_type:
         return True
 
-    # Check if expected_type is Optional (Union with None)
-    expected_origin = get_origin(expected_type)
-    if _is_union_origin(expected_origin):
-        expected_args = get_args(expected_type)
-        # Optional[X] is Union[X, None] or Union[X, type(None)]
-        # Check if actual_type is one of the non-None types in the Union
-        if type(None) in expected_args:
-            # This is Optional or a Union containing None
-            non_none_types = [t for t in expected_args if t is not type(None)]
-            # actual_type is compatible if it is compatible with one of the non-None types
-            if any(is_type_compatible(actual_type, t) for t in non_none_types):
-                return True
-
-    # Check if actual_type is Optional (Union with None)
-    actual_origin = get_origin(actual_type)
-    if _is_union_origin(actual_origin):
-        actual_args = get_args(actual_type)
-        # If actual is Optional but expected is concrete, not compatible
-        # (Optional[int] cannot be used where int is expected, might be None)
-        if type(None) in actual_args and not _is_union_origin(expected_origin):
-            return False
-
-    # Generic type compatibility: if both have the same origin, consider them compatible
-    # e.g., NDArray[np.uint8] (origin: ndarray) is compatible with NDArray (origin: ndarray)
-    # This allows specialized generic types to be used where generic types are expected
-
-    # Currently, there's no nice way to deep check generic parameters for full compatibility
-    # NDArray[np.uint8] vs NDArray[str] would still be considered compatible here
-    if (
-        actual_origin is not None
-        and expected_origin is not None
-        and actual_origin == expected_origin
-    ):
+    if expected_type is Any or expected_type is object:
+        return True
+    if isinstance(expected_type, TypeVar):
+        return _type_var_accepts(expected_type, actual_type)
+    if actual_type is Any:
+        return False
+    if isinstance(actual_type, TypeVar):
         return True
 
-    # If actual_type has a generic origin but expected_type doesn't,
-    # check if the origin matches the expected_type
-    # e.g., NDArray[np.uint8] (origin: ndarray) is compatible with ndarray
-    return (
-        actual_origin is not None
-        and expected_origin is None
-        and actual_origin == expected_type
+    actual_origin = get_origin(actual_type)
+    expected_origin = get_origin(expected_type)
+    if _is_union_origin(actual_origin):
+        return all(is_type_compatible(m, expected_type) for m in get_args(actual_type))
+    if _is_union_origin(expected_origin):
+        return any(is_type_compatible(actual_type, m) for m in get_args(expected_type))
+
+    actual_cls = actual_type if actual_origin is None else actual_origin
+    expected_cls = expected_type if expected_origin is None else expected_origin
+    if not (_is_class(actual_cls) and _is_class(expected_cls)):
+        return False
+    try:
+        if not issubclass(actual_cls, expected_cls):
+            return False
+    except TypeError:
+        return False
+
+    expected_args = get_args(expected_type)
+    if not expected_args:
+        return True
+    actual_args = _args_as_base(actual_cls, get_args(actual_type), expected_cls)
+    if actual_args is None:
+        return True
+    return _args_compatible(actual_args, expected_args)
+
+
+def _normalize(tp: object) -> object:
+    return NoneType if tp is None else tp
+
+
+def _type_var_accepts(type_var: TypeVar, actual_type: object) -> bool:
+    if type_var.__constraints__:
+        return any(is_type_compatible(actual_type, c) for c in type_var.__constraints__)
+    if type_var.__bound__ is not None:
+        return is_type_compatible(actual_type, type_var.__bound__)
+    return True
+
+
+def _args_compatible(
+    actual_args: tuple[object, ...], expected_args: tuple[object, ...]
+) -> bool:
+    if len(actual_args) != len(expected_args):
+        return False
+    return all(
+        _arg_compatible(actual, expected)
+        for actual, expected in zip(actual_args, expected_args, strict=True)
     )
+
+
+def _arg_compatible(actual: object, expected: object) -> bool:
+    actual_params = _as_param_list(actual)
+    expected_params = _as_param_list(expected)
+    if actual_params is not None and expected_params is not None:
+        # The parameter lists of ``Callable[[...], R]``
+        return _args_compatible(actual_params, expected_params)
+    return is_type_compatible(actual, expected)
+
+
+def _as_param_list(arg: object) -> tuple[object, ...] | None:
+    return tuple(cast("list[object]", arg)) if isinstance(arg, list) else None
+
+
+def _args_as_base(
+    cls: type, args: tuple[object, ...], base: type
+) -> tuple[object, ...] | None:
+    """The type arguments ``cls[*args]`` gives to its base class ``base``.
+
+    ``None`` if they are unknown: ``cls`` is unparameterised, or the base chain
+    does not lead to a parameterised ``base``.
+    """
+    if cls is base:
+        return args or None
+    params: tuple[object, ...] = getattr(cls, "__parameters__", ())
+    mapping = dict(zip(params, args, strict=False)) if len(params) == len(args) else {}
+    orig_bases: tuple[object, ...] = getattr(cls, "__orig_bases__", ())
+    for orig_base in orig_bases:
+        base_cls = get_origin(orig_base)
+        if not _is_class(base_cls):
+            continue
+        try:
+            if not issubclass(base_cls, base):
+                continue
+        except TypeError:
+            continue
+        base_args = tuple(_substitute(a, mapping) for a in get_args(orig_base))
+        found = _args_as_base(base_cls, base_args, base)
+        if found is not None:
+            return found
+    return None
+
+
+def _substitute(tp: object, mapping: Mapping[object, object]) -> object:
+    """Replace the type variables in ``tp`` by their values in ``mapping``."""
+    if not mapping:
+        return tp
+    if isinstance(tp, TypeVar):
+        return mapping.get(tp, tp)
+    params: tuple[object, ...] = getattr(tp, "__parameters__", ())
+    if not params:
+        return tp
+    try:
+        return tp[tuple(mapping.get(p, p) for p in params)]  # type: ignore[index]
+    except TypeError:
+        return tp
 
 
 def _find_param_tuple_from_class(

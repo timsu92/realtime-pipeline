@@ -17,6 +17,14 @@ DownstreamT = TypeVar("DownstreamT")
 TypeCheckLevel: TypeAlias = Literal["all", "first", "off"]
 
 class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
+    """A thread that processes the newest time-aligned data from its upstream nodes.
+
+    The generic parameters are the upstream types followed by the downstream type:
+    the last parameter is the single type this node produces, and every parameter
+    before it is an upstream slot, as in `Node[int, *tuple[str, ...], float]`.
+    Without generic parameters, the slots and their types come from the target's
+    positional parameters and `*args`; when both are given they must agree.
+    """
     def __class_getitem__(cls, params: Any) -> Any:
         """Rejects `Node[...]` whose last parameter is unpacked, i.e. lacks a downstream type.
 

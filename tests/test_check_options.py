@@ -152,8 +152,7 @@ class TestSubscribeTimeCheckOption(unittest.TestCase):
             target=lambda _: None, wait_on_no_upstream=True, check_upstream_types="all"
         )
         upstream = Node[int](target=lambda: 1, wait_on_no_upstream="ignore")
-        # TypeError once subscribe-time incompatibility raises it (#99).
-        with self.assertRaises((TypeError, ValueError)):
+        with self.assertRaises(TypeError):
             downstream.subscribe_to(upstream)
 
 

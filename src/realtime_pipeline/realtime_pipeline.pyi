@@ -8,11 +8,12 @@ from _typeshed import Incomplete
 
 from realtime_pipeline.manager.progress import ProgressManager
 
-__all__ = ["Node"]
+__all__ = ["Node", "TypeCheckLevel"]
 
 Timestamp: TypeAlias = float
 UpstreamT = TypeVarTuple("UpstreamT")
 DownstreamT = TypeVar("DownstreamT")
+TypeCheckLevel: TypeAlias = Literal["all", "first", "off"]
 
 class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
     _data_lock: Incomplete

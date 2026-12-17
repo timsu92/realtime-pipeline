@@ -35,7 +35,7 @@ from realtime_pipeline.utils.typings import (
     node_upstream_from_instance,
 )
 
-__all__ = ["Node"]
+__all__ = ["Node", "TypeCheckLevel"]
 
 logger = logging.getLogger(__name__)
 

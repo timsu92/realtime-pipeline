@@ -367,16 +367,56 @@ def _describe_layout(layout: SlotLayout) -> str:
 def node_type_args(node: object, node_class: type) -> tuple[object, ...] | None:
     """The parameters of `Node[...]` for `node`, or `None` if not declared.
 
-    Read from the instance's `__orig_class__` (`Node[int, str](...)`), otherwise
-    from the first `Node[...]` among the bases of the node's classes
-    (`class Sub(Node[int, str])`).
+    Read from the instance's `__orig_class__` (`Node[int, str](...)` or
+    `Sub[int](...)`), otherwise from the node's class, following the bases up to
+    the first `Node[...]` (`class Sub(Node[int, str])`). The type variables of
+    generic subclasses are replaced on the way by the arguments they were given,
+    so `class Sub(Node[T, T], Generic[T])` read through `Sub[int]` is
+    `Node[int, int]`; unspecialised ones stay type variables.
     """
-    orig_class = getattr(node, "__orig_class__", None)
-    if get_origin(orig_class) is node_class:
-        return get_args(orig_class) or None
-    for cls in type(node).__mro__:
-        orig_bases: tuple[object, ...] = cls.__dict__.get("__orig_bases__", ())
-        for base in orig_bases:
-            if get_origin(base) is node_class:
-                return get_args(base) or None
+    orig_class: object = getattr(node, "__orig_class__", None)
+    start = type(node) if orig_class is None else orig_class
+    return _node_args(start, node_class)
+
+
+def _node_args(tp: object, node_class: type) -> tuple[object, ...] | None:
+    """The parameters `tp`, a class or a parameterised class, gives to `node_class`."""
+    origin = get_origin(tp)
+    cls = tp if origin is None else origin
+    if cls is node_class:
+        return get_args(tp) or None
+    if not isinstance(cls, type):
+        return None
+    bases: tuple[object, ...] = cls.__dict__.get("__orig_bases__", cls.__bases__)
+    for base in bases:
+        if origin is not None:
+            base = _specialize(base, cls, get_args(tp))
+        found = _node_args(base, node_class)
+        if found is not None:
+            return found
     return None
+
+
+def _specialize(base: object, cls: type, args: tuple[object, ...]) -> object:
+    """`base`, a base of `cls`, with the type parameters of `cls` set to `args`."""
+    base_params: tuple[object, ...] = getattr(base, "__parameters__", ())
+    if not base_params:
+        return base
+    params: tuple[object, ...] = getattr(cls, "__parameters__", ())
+    mapping: dict[object, tuple[object, ...]] = {}
+    rest = list(args)
+    for index, param in enumerate(params):
+        if isinstance(param, TypeVarTuple):
+            # Takes what the parameters after it leave over.
+            count = len(rest) - (len(params) - index - 1)
+            mapping[param], rest = tuple(rest[:count]), rest[count:]
+        elif rest:
+            mapping[param] = (rest.pop(0),)
+    try:
+        values = tuple(
+            value for param in base_params for value in mapping.get(param, (param,))
+        )
+        specialized: object = typing.cast("Any", base)[values]
+    except TypeError:
+        return base
+    return specialized

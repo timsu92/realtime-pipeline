@@ -277,6 +277,18 @@ class Untyped(Node):
     pass
 
 
+class SameInOut(Node[T, T], Generic[T]):
+    pass
+
+
+class IntInOut(SameInOut[int]):
+    pass
+
+
+class Pairwise(Node[*Ts, T], Generic[T, *Ts]):
+    pass
+
+
 class TestDeclaredTypes(unittest.TestCase):
     """Upstream and downstream types are read from ``Node[...]`` and subclass bases."""
 
@@ -303,6 +315,41 @@ class TestDeclaredTypes(unittest.TestCase):
                     Node[bytes, None](wait_on_no_upstream="error").subscribe_to(
                         factory(wait_on_no_upstream="error")
                     )
+
+    def test_type_variables_of_a_generic_subclass_are_substituted(self):
+        for name, factory in (
+            ("instance", SameInOut[int]),
+            ("subclass", IntInOut),
+            ("subclass of subclass", type("Sub", (IntInOut,), {})),
+        ):
+            with self.subTest(declared=name):
+                node = factory(wait_on_no_upstream="error")
+                with self.assertRaises(TypeError):
+                    node.subscribe_to(Node[None, str](wait_on_no_upstream="ignore"))
+                node.subscribe_to(Node[None, int](wait_on_no_upstream="ignore"))
+                Node[int, None](wait_on_no_upstream="error").subscribe_to(
+                    factory(wait_on_no_upstream="error")
+                )
+                with self.assertRaises(TypeError):
+                    Node[str, None](wait_on_no_upstream="error").subscribe_to(
+                        factory(wait_on_no_upstream="error")
+                    )
+
+    def test_type_variable_tuple_of_a_generic_subclass_is_substituted(self):
+        node = Pairwise[bytes, int, str](wait_on_no_upstream="error")
+        with self.assertRaises(TypeError):
+            node.subscribe_to(Node[None, str](wait_on_no_upstream="ignore"))
+        node.subscribe_to(Node[None, int](wait_on_no_upstream="ignore"))
+        node.subscribe_to(Node[None, str](wait_on_no_upstream="ignore"))
+        with self.assertRaises(ValueError):
+            node.subscribe_to(Node[None, str](wait_on_no_upstream="ignore"))
+        Node[bytes, None](wait_on_no_upstream="error").subscribe_to(
+            Pairwise[bytes, int, str](wait_on_no_upstream="error")
+        )
+
+    def test_unspecialised_generic_subclass_accepts_anything(self):
+        node = SameInOut(wait_on_no_upstream="error")
+        node.subscribe_to(Node[None, str](wait_on_no_upstream="ignore"))
 
     def test_untyped_node_accepts_any_upstream(self):
         for name, factory in (("generic", Node), ("untyped subclass", Untyped)):

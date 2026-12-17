@@ -1669,11 +1669,7 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
     acceptable_time_bias: float
     _check_upstream_types: TypeCheckLevel
     _check_downstream_type: TypeCheckLevel
-    _wiring: tuple[
-        list[Node[*tuple[Any, ...], Any] | None],
-        tuple[AssignedSlot, ...],
-        TypeCheckLevel,
-    ]
+    _wiring: tuple[list[Node[*tuple[Any, ...], Any] | None], tuple[AssignedSlot, ...]]
     wait_on_no_upstream: Literal[True, "warn_once", "warn_always", "ignore", "error"]
     __warn_no_upstream_shown: bool
     target: Callable[[*UpstreamT], DownstreamT] | None

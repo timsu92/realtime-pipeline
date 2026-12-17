@@ -157,6 +157,48 @@ class TestSubscribeTimeCheckOption(unittest.TestCase):
         with self.assertRaises(TypeError):
             downstream.subscribe_to(upstream)
 
+    def test_changing_the_option_later_does_not_compare_types_per_datum(self):
+        class CountingMeta(type):
+            subclass_checks = 0
+
+            def __subclasscheck__(cls, subclass: type) -> bool:
+                CountingMeta.subclass_checks += 1
+                return super().__subclasscheck__(subclass)
+
+        class Base(metaclass=CountingMeta):
+            pass
+
+        class Child(Base):
+            pass
+
+        def produce() -> Child:
+            time.sleep(0.005)
+            return Child()
+
+        received: list[Base] = []
+        enough = threading.Event()
+
+        def record(datum: Base) -> None:
+            received.append(datum)
+            if len(received) >= 5:
+                enough.set()
+
+        upstream = Node[Child](target=produce, wait_on_no_upstream="ignore")
+        downstream = Node[Base, None](
+            target=record, wait_on_no_upstream=True, check_upstream_types="off"
+        )
+        downstream.subscribe_to(upstream)
+        downstream.check_upstream_types = "first"
+        checks_before = CountingMeta.subclass_checks
+        for node in (upstream, downstream):
+            node.daemon = True
+            node.start()
+        try:
+            self.assertTrue(enough.wait(2.0))
+        finally:
+            park(upstream, downstream)
+        self.assertEqual(CountingMeta.subclass_checks, checks_before)
+
 
 class TestDeprecatedBooleanOptions(unittest.TestCase):
     def test_booleans_map_to_first_and_off_with_a_warning(self):

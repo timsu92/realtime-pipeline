@@ -238,14 +238,13 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
             "check_downstream_type", check_downstream_type
         )
         # The upstreams in subscription order (`None` for a hole left in a fixed
-        # slot), the slots they feed, and the check level that assignment used.
-        # Replaced as a whole, never mutated, so the running thread reads it
-        # without the lock and types are not compared per datum.
+        # slot) and the slots they feed. Replaced as a whole, never mutated, so
+        # the running thread reads it without the lock and types are not
+        # compared per datum. Reassigned when `check_upstream_types` changes,
+        # because the assignment uses types unless the check is off.
         self._wiring: tuple[
-            list[Node[*tuple[Any, ...], Any] | None],
-            tuple[AssignedSlot, ...],
-            TypeCheckLevel,
-        ] = ([], (), self._check_upstream_types)
+            list[Node[*tuple[Any, ...], Any] | None], tuple[AssignedSlot, ...]
+        ] = ([], ())
         self.wait_on_no_upstream: Literal[
             True, "warn_once", "warn_always", "ignore", "error"
         ]
@@ -305,7 +304,11 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
 
     @check_upstream_types.setter
     def check_upstream_types(self, value: TypeCheckLevel | bool) -> None:
-        self._check_upstream_types = _to_type_check_level("check_upstream_types", value)
+        level = _to_type_check_level("check_upstream_types", value)
+        with self._subscribe_lock:
+            self._check_upstream_types = level
+            if self._upstreams:
+                self._set_wiring(list(self._upstreams))
 
     @property
     def check_downstream_type(self) -> TypeCheckLevel:
@@ -498,11 +501,7 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
     def _set_wiring(
         self, upstreams: "list[Node[*tuple[Any, ...], Any] | None]"
     ) -> None:
-        self._wiring = (
-            upstreams,
-            self._assignment(upstreams),
-            self.check_upstream_types,
-        )
+        self._wiring = (upstreams, self._assignment(upstreams))
         self._wiring_changed.set()
 
     @staticmethod
@@ -601,9 +600,7 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         while True:
             # Cleared before reading the wiring, so a change made after it is not missed.
             self._wiring_changed.clear()
-            upstreams, slots, level = self._wiring
-            if level != self.check_upstream_types:
-                slots = self._assignment(upstreams)
+            upstreams, slots = self._wiring
             present = [up for up in upstreams if up is not None]
 
             ### Check on received data from upstream nodes ###

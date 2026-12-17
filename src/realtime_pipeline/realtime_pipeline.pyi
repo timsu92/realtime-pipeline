@@ -17,6 +17,12 @@ DownstreamT = TypeVar("DownstreamT")
 TypeCheckLevel: TypeAlias = Literal["all", "first", "off"]
 
 class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
+    def __class_getitem__(cls, params: Any) -> Any:
+        """Rejects `Node[...]` whose last parameter is unpacked, i.e. lacks a downstream type.
+
+        Python would otherwise move the variadic part's element into the downstream
+        position, reading `Node[int, *tuple[str, ...]]` as `Node[int, *tuple[str, ...], str]`.
+        """
     _data_lock: Incomplete
     _data: Incomplete
     _new_data_available: Incomplete

@@ -33,6 +33,7 @@ from realtime_pipeline.utils.slots import (
     UNKNOWN,
     SlotLayout,
     check_target_parameters,
+    is_unpacked,
     layout_from_signature,
     layout_from_type_args,
     merge_layouts,
@@ -99,6 +100,26 @@ def _to_type_check_level(option: str, value: object) -> TypeCheckLevel:
 
 
 class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
+    def __class_getitem__(cls, params: Any) -> Any:
+        """Rejects `Node[...]` whose last parameter is unpacked, i.e. lacks a downstream type.
+
+        Python would otherwise move the variadic part's element into the downstream
+        position, reading `Node[int, *tuple[str, ...]]` as `Node[int, *tuple[str, ...], str]`.
+        """
+        raw: tuple[object, ...] = (
+            typing.cast("tuple[object, ...]", params)
+            if isinstance(params, tuple)
+            else (params,)
+        )
+        if cls is Node and raw and is_unpacked(raw[-1]):
+            raise TypeError(
+                f"The last parameter of Node[...] is the downstream type and must be "
+                f"a single type, got {raw[-1]}"
+            )
+        # typeshed does not declare `Generic.__class_getitem__`.
+        generic: Any = super()
+        return generic.__class_getitem__(params)
+
     def __init__(
         self,
         acceptable_time_bias: float = 1.5,

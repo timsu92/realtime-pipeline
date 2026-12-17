@@ -4,7 +4,7 @@ import functools
 import threading
 import time
 import unittest
-from typing import Any
+from typing import Any, Unpack
 
 from realtime_pipeline import Node
 
@@ -205,6 +205,25 @@ class TestTargetParameters(unittest.TestCase):
 
         node = Node[int, int](target=target, wait_on_no_upstream="error")
         subscribed(node)
+
+
+class TestMissingDownstreamType(unittest.TestCase):
+    def test_unpacked_last_parameter_raises(self):
+        with self.assertRaises(TypeError):
+            Node[int, *tuple[str, ...]]  # pyright: ignore[reportInvalidTypeForm]
+
+    def test_unpack_form_raises(self):
+        with self.assertRaises(TypeError):
+            Node[int, Unpack[tuple[str, ...]]]  # noqa: UP044  # pyright: ignore[reportInvalidTypeForm]
+
+    def test_unpacked_last_parameter_in_bases_raises(self):
+        with self.assertRaises(TypeError):
+
+            class Sub(Node[int, *tuple[str, ...]]):  # pyright: ignore[reportInvalidTypeForm]
+                pass
+
+    def test_variadic_part_followed_by_downstream_is_fine(self):
+        Node[int, *tuple[str, ...], None]
 
 
 def subscribed(node: Node[*tuple[Any, ...], Any]) -> Node[*tuple[Any, ...], Any]:

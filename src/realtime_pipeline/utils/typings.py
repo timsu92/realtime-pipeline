@@ -12,6 +12,7 @@ from typing import (
     cast,
     get_args,
     get_origin,
+    get_type_hints,
 )
 
 from .ndarray_types import ndarray_parts
@@ -56,7 +57,8 @@ def is_type_compatible(actual_type: object, expected_type: object) -> bool:
     - Tuples, PEP 646 unpacked tuples included: every length the upstream may
       have must be accepted, so fixed items compare positionally and
       ``tuple[int, int]`` → ``tuple[int, ...]`` but not the reverse. Against
-      ``Sequence`` a tuple is the union of its items.
+      ``Sequence`` a tuple is the union of its items. Tuple subclasses and
+      ``NamedTuple`` compare like the ``tuple[...]`` they are built on.
     """
     return _compatible(actual_type, expected_type, upstream_is_sub=True)
 
@@ -101,6 +103,9 @@ def _compatible(sub: object, sup: object, upstream_is_sub: bool) -> bool:
         return ndarray_result
     if sub_origin is tuple:
         return _tuple_compatible(sub, sup, upstream_is_sub)
+    sub_as_tuple = _tuple_subclass_as_tuple(sub, sup)
+    if sub_as_tuple is not None:
+        return _tuple_compatible(sub_as_tuple, sup, upstream_is_sub)
 
     sub_cls = sub if sub_origin is None else sub_origin
     sup_cls = sup if sup_origin is None else sup_origin
@@ -338,6 +343,56 @@ def _fixed_items_compatible(
     )
 
 
+def _tuple_subclass_as_tuple(sub: object, sup: object) -> object | None:
+    """The ``tuple[...]`` that a tuple subclass ``sub`` is, when comparing it with ``sup``.
+
+    Only when ``sup`` is ``tuple`` or one of its bases, such as ``Sequence``;
+    another tuple subclass is compared as a class. A ``NamedTuple`` has its
+    field types, any other subclass the arguments of its ``tuple`` base.
+    ``None`` if ``sub`` is not a tuple subclass or its items are unknown.
+    """
+    sub_origin = get_origin(sub)
+    sub_cls = sub if sub_origin is None else sub_origin
+    sup_origin = get_origin(sup)
+    sup_cls = sup if sup_origin is None else sup_origin
+    if not (_is_class(sub_cls) and _is_class(sup_cls)):
+        return None
+    try:
+        if (
+            sub_cls is tuple
+            or not issubclass(sub_cls, tuple)
+            or not issubclass(tuple, sup_cls)
+        ):
+            return None
+    except TypeError:
+        return None
+    # Undo the narrowing to ``type[tuple[Unknown, ...]]`` by ``issubclass``.
+    sub_cls = cast("type", sub_cls)
+    sub_args = get_args(sub)
+    fields: object = getattr(sub_cls, "_fields", None)
+    if isinstance(fields, tuple):
+        try:
+            hints = get_type_hints(sub_cls)
+        except Exception:  # noqa: BLE001  # unresolvable annotations are unknown
+            hints = {}
+        params: tuple[object, ...] = getattr(sub_cls, "__parameters__", ())
+        mapping = (
+            dict(zip(params, sub_args, strict=True))
+            if len(params) == len(sub_args)
+            else {}
+        )
+        items = tuple(
+            _substitute(hints.get(field, _UNKNOWN), mapping)
+            for field in cast("tuple[str, ...]", fields)
+        )
+    else:
+        found = _args_as_base(sub_cls, sub_args, tuple)
+        if found is None:
+            return None
+        items = found
+    return tuple[items]
+
+
 def _args_as_base(
     cls: type, args: tuple[object, ...], base: type
 ) -> tuple[object, ...] | None:
@@ -351,7 +406,7 @@ def _args_as_base(
     params, orig_bases = _generic_bases(cls)
     mapping = dict(zip(params, args, strict=False)) if len(params) == len(args) else {}
     for orig_base in orig_bases:
-        base_cls = get_origin(orig_base)
+        base_cls = orig_base if _is_class(orig_base) else get_origin(orig_base)
         if not _is_class(base_cls):
             continue
         try:

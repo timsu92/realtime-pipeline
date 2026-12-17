@@ -1,12 +1,13 @@
 """Subscribe-time type compatibility, observed through ``Node.subscribe_to``."""
 
 import unittest
-from collections import Counter, OrderedDict, deque
+from collections import Counter, OrderedDict, deque, namedtuple
 from collections.abc import Callable, Iterable, Mapping, MutableSequence, Sequence
 from typing import (
     Any,
     Concatenate,
     Generic,
+    NamedTuple,
     Optional,
     ParamSpec,
     TypeVar,
@@ -112,6 +113,14 @@ class TestSubclasses(CompatTestCase):
         self.assertRejected(LabeledBox[int], Box[str])
         self.assertAccepted(list[LabeledBox[int]], list[Box[int]])
         self.assertRejected(list[LabeledBox[int]], list[Box[str]])
+
+    def test_plain_bases_are_followed_too(self):
+        self.assertAccepted(PlainSubclassOfIntBox, Box[int])
+        self.assertRejected(PlainSubclassOfIntBox, Box[str])
+
+
+class PlainSubclassOfIntBox(IntBox):
+    pass
 
 
 class Frames(list[int]):
@@ -394,6 +403,40 @@ IntThenTs = tuple[int, *Ts]
 StrThenTs = tuple[str, *Ts]
 
 
+class Pair(tuple[int, str]):
+    pass
+
+
+class LabelledPair(Pair):
+    pass
+
+
+class IntPair(tuple[int, int]):
+    pass
+
+
+class Ints(tuple[int, ...]):
+    pass
+
+
+class Point(NamedTuple):
+    x: int
+    y: int
+
+
+class Labelled(NamedTuple):
+    label: str
+    value: int
+
+
+UntypedPair = namedtuple("UntypedPair", "a b")
+
+
+class Cell(NamedTuple, Generic[T]):
+    row: int
+    value: T
+
+
 class TestTuples(CompatTestCase):
     def test_fixed_tuples_compare_positionally_with_equal_length(self):
         self.assertAccepted(tuple[bool, str], tuple[int, str])
@@ -509,6 +552,55 @@ class TestTuples(CompatTestCase):
         self.assertAccepted(tuple[int, str], tuple)
         self.assertAccepted(tuple[int, *tuple[str, ...]], tuple)
         self.assertAccepted(tuple[()], tuple)
+
+
+
+class TestTupleSubclasses(CompatTestCase):
+    def test_subclass_follows_its_tuple_base(self):
+        self.assertAccepted(IntPair, tuple[int, ...])
+        self.assertAccepted(IntPair, tuple[int, int])
+        self.assertAccepted(Pair, tuple[int, str])
+        self.assertAccepted(LabelledPair, tuple[int, str])
+        self.assertRejected(Pair, tuple[int, ...])
+        self.assertRejected(LabelledPair, tuple[int, ...])
+        self.assertRejected(Pair, tuple[str, int])
+        self.assertRejected(Ints, tuple[int, int])
+        self.assertAccepted(Ints, tuple[int, ...])
+
+    def test_subclass_counts_as_union_of_its_items_against_sequences(self):
+        self.assertAccepted(IntPair, Sequence[int])
+        self.assertAccepted(Pair, Sequence[int | str])
+        self.assertRejected(Pair, Sequence[int])
+
+    def test_subclasses_are_still_compared_as_classes(self):
+        self.assertAccepted(LabelledPair, Pair)
+        self.assertRejected(Pair, LabelledPair)
+        self.assertRejected(Pair, IntPair)
+        self.assertRejected(tuple[int, str], Pair)
+
+    def test_named_tuple_uses_its_field_types(self):
+        self.assertAccepted(Point, tuple[int, int])
+        self.assertAccepted(Point, tuple[int, ...])
+        self.assertAccepted(Point, Sequence[int])
+        self.assertAccepted(Labelled, tuple[str, int])
+        self.assertRejected(Labelled, tuple[int, ...])
+        self.assertRejected(Labelled, Sequence[str])
+        self.assertRejected(Point, tuple[int, int, int])
+        self.assertAccepted(Point, Point)
+        self.assertRejected(Point, Labelled)
+
+    def test_untyped_namedtuple_has_unknown_items_but_a_fixed_length(self):
+        self.assertAccepted(UntypedPair, tuple[int, str])
+        self.assertRejected(UntypedPair, tuple[int])
+
+    def test_generic_named_tuple_substitutes_its_parameters(self):
+        self.assertAccepted(Cell[int], tuple[int, ...])
+        self.assertRejected(Cell[str], tuple[int, ...])
+        self.assertAccepted(Cell[str], tuple[int, str])
+
+    def test_subclasses_are_compared_when_nested(self):
+        self.assertAccepted(list[Point], list[tuple[int, int]])
+        self.assertRejected(list[Labelled], Sequence[tuple[int, int]])
 
 
 if __name__ == "__main__":

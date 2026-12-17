@@ -91,11 +91,17 @@ class TestSomeSlotsEmpty(unittest.TestCase):
         node.unsubscribe_from(first)
         self.assertEqual(received(node, recorder), (MISSING, "a"))
 
-    def test_worked_example_fixed_slots(self):
-        """The spec's `Node[int, *tuple[str, ...], str, int, None]`, before the variadic part grows."""
+    def test_worked_example(self):
+        """The spec's `Node[int, *tuple[str, ...], str, int, None]` subscribed `int, str, str, int`.
+
+        The variadic part never receives `MISSING`: it grows only once the trailing
+        fixed slots it would push to the right are reached.
+        """
         steps = [
             ([(int, 1)], (1, MISSING, MISSING)),
             ([(int, 1), (str, "a")], (1, "a", MISSING)),
+            ([(int, 1), (str, "a"), (str, "b")], (1, "a", "b", MISSING)),
+            ([(int, 1), (str, "a"), (str, "b"), (int, 2)], (1, "a", "b", 2)),
         ]
         for upstreams, expected in steps:
             with self.subTest(upstreams=upstreams):

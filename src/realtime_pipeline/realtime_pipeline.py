@@ -43,7 +43,7 @@ DownstreamT = TypeVar("DownstreamT")
 class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
     def __init__(
         self,
-        acceptable_time_bias=1.5,
+        acceptable_time_bias: float = 1.5,
         target: Callable[[*UpstreamT], DownstreamT] | None = None,
         args: Iterable[Any] = (),
         kwargs: Mapping[str, Any] | None = None,

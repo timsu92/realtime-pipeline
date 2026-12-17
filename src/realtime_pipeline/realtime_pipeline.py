@@ -30,11 +30,17 @@ if TYPE_CHECKING:
 from typeguard import CollectionCheckStrategy, TypeCheckError, check_type
 
 from realtime_pipeline.utils.runtime_checkers import register_checkers
-from realtime_pipeline.utils.typings import (
-    is_type_compatible,
-    node_downstream_from_instance,
-    node_upstream_from_instance,
+from realtime_pipeline.utils.slots import (
+    UNKNOWN,
+    SlotLayout,
+    check_target_parameters,
+    is_unpacked,
+    layout_from_signature,
+    layout_from_type_args,
+    merge_layouts,
+    node_type_args,
 )
+from realtime_pipeline.utils.typings import is_type_compatible
 
 __all__ = ["Node", "TypeCheckLevel"]
 
@@ -95,6 +101,35 @@ def _to_type_check_level(option: str, value: object) -> TypeCheckLevel:
 
 
 class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
+    """A thread that processes the newest time-aligned data from its upstream nodes.
+
+    The generic parameters are the upstream types followed by the downstream type:
+    the last parameter is the single type this node produces, and every parameter
+    before it is an upstream slot, as in `Node[int, *tuple[str, ...], float]`.
+    Without generic parameters, the slots and their types come from the target's
+    positional parameters and `*args`; when both are given they must agree.
+    """
+
+    def __class_getitem__(cls, params: Any) -> Any:
+        """Rejects `Node[...]` whose last parameter is unpacked, i.e. lacks a downstream type.
+
+        Python would otherwise move the variadic part's element into the downstream
+        position, reading `Node[int, *tuple[str, ...]]` as `Node[int, *tuple[str, ...], str]`.
+        """
+        raw: tuple[object, ...] = (
+            typing.cast("tuple[object, ...]", params)
+            if isinstance(params, tuple)
+            else (params,)
+        )
+        if cls is Node and raw and is_unpacked(raw[-1]):
+            raise TypeError(
+                f"The last parameter of Node[...] is the downstream type and must be "
+                f"a single type, got {raw[-1]}"
+            )
+        # typeshed does not declare `Generic.__class_getitem__`.
+        generic: Any = super()
+        return generic.__class_getitem__(params)
+
     def __init__(
         self,
         acceptable_time_bias: float = 1.5,
@@ -135,6 +170,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
             check_upstream_types ("all" | "first" | "off"): How to check upstream types, both when subscribing (the upstream node's declared output type against this node's expected upstream types) and at runtime (each received datum). "all" checks every item of collections at runtime, "first" only the first item, and "off" disables both checks. Defaults to "first". `True` and `False` are deprecated aliases of "first" and "off".
             check_downstream_type ("all" | "first" | "off"): How to check, at runtime, that the data this node produces matches its declared downstream type. Same values as `check_upstream_types`. Defaults to "off".
         """
+        if target is not None:
+            check_target_parameters(target)
         super().__init__(name=name, args=args, kwargs=kwargs, daemon=daemon)
         # data access
         self._data_lock = rwlock.RWLockFair()
@@ -152,9 +189,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         self._process_start: float | None = None
 
         # node connections
-        self._last_downstream_gots: dict[Node, Timestamp] = {}
+        self._last_downstream_gots: dict[Node[*tuple[Any, ...], Any], Timestamp] = {}
         self._subscribe_lock = threading.Lock()
-        self._upstreams: list[Node] = []
+        self._upstreams: list[Node[*tuple[Any, ...], Any]] = []
         self._has_upstreams_event = threading.Event()
         self.acceptable_time_bias: float = acceptable_time_bias
         self._check_upstream_types: TypeCheckLevel = _to_type_check_level(
@@ -188,12 +225,23 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         )
 
     @cached_property
-    def _expected_upstream(self) -> tuple[Any, ...] | None:
-        return node_upstream_from_instance(self)
+    def _upstream_slots(self) -> SlotLayout:
+        """The upstream slots, from `Node[...]` and the target's signature.
+
+        Lazy because Python sets `__orig_class__` only after `__init__` returns.
+        Raises `TypeError` if the two declarations conflict.
+        """
+        type_args = node_type_args(self, Node)
+        declared = None if type_args is None else layout_from_type_args(type_args[:-1])
+        from_target = (
+            None if self.target is None else layout_from_signature(self.target)
+        )
+        return merge_layouts(declared, from_target, self)
 
     @cached_property
     def _expected_downstream(self) -> Any:
-        return node_downstream_from_instance(self)
+        type_args = node_type_args(self, Node)
+        return None if type_args is None else type_args[-1]
 
     @property
     def check_upstream_types(self) -> TypeCheckLevel:
@@ -265,10 +313,10 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
 
             # Type checking if enabled
             if self.check_upstream_types != "off":
-                expected_upstream = self._expected_upstream
-                # Only perform type checking if this node has expected upstream types
-                if expected_upstream is not None:
-                    upstream_output_type = node_downstream_from_instance(upstream_node)
+                expected_upstream = self._upstream_slots.slot_types()
+                # Unknown slots accept any upstream
+                if all(tp is not UNKNOWN for tp in expected_upstream):
+                    upstream_output_type = upstream_node._expected_downstream
                     # Only check if upstream node has defined output type, and that
                     # it is compatible with any expected upstream type
                     if upstream_output_type is not None and not any(
@@ -299,7 +347,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
             if not self._upstreams:
                 self._has_upstreams_event.clear()
 
-    def _query_availables(self, downstream: "Node", block=True) -> list[Timestamp]:
+    def _query_availables(
+        self, downstream: "Node[*tuple[Any, ...], Any]", block: bool = True
+    ) -> list[Timestamp]:
         """Tries to query available data timestamps for the downstream node.
         If `block` is True, it will return with currently available timestamps or block until one is available.
         If `block` is False, it will return immediately with available timestamps or an empty list.
@@ -316,7 +366,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         read_lock.release()
         return availables
 
-    def _give_data(self, timestamp: Timestamp, subscriber: "Node") -> DownstreamT:
+    def _give_data(
+        self, timestamp: Timestamp, subscriber: "Node[*tuple[Any, ...], Any]"
+    ) -> DownstreamT:
         # thread-safe
         data = self._data[timestamp]
         # Mark as used *before* advancing the downstream's position: cleanup treats
@@ -333,7 +385,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
 
             ### Check on received data from upstream nodes ###
 
-            if self._expected_upstream is None:
+            required = self._upstream_slots.fixed_count
+            if required == 0:
                 if len(availables) == 0:
                     msg = f"Node {self} has no upstream nodes, but requested to get from upstream."
                     if self.wait_on_no_upstream == "error":
@@ -351,8 +404,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
                     self._has_upstreams_event.wait()
                     continue
                 # len(availables) > 0, proceed normally
-            elif len(availables) < len(self._expected_upstream):
-                msg = f"Node {self} got only {len(availables)} upstream nodes, expected {len(self._expected_upstream)}"
+            elif len(availables) < required:
+                msg = f"Node {self} got only {len(availables)} upstream nodes, expected {required}"
                 if self.wait_on_no_upstream == "error":
                     raise ValueError(msg)
                 elif self.wait_on_no_upstream in ["warn_once", "warn_always", True]:
@@ -370,7 +423,7 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
                 elif self.wait_on_no_upstream == "ignore" and len(availables) == 0:
                     # No data available, return empty data with current timestamp
                     return ((), time.time())
-            # if len(availables) == len(self._expected_upstream) or ignore with some data available, proceed normally
+            # if len(availables) >= required or ignore with some data available, proceed normally
 
             ### Process normally ###
 
@@ -407,23 +460,23 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         """
         Runtime check that the received data from all upstreams matches the expected upstream types.
         """
-        if self._expected_upstream is not None:
-            register_checkers()
-            for i, (datum, expected_type) in enumerate(
-                zip(data, self._expected_upstream)
-            ):
-                try:
-                    check_type(
-                        datum,
-                        expected_type,
-                        collection_check_strategy=_COLLECTION_CHECK_STRATEGIES[level],
-                    )
-                except TypeCheckError as e:
-                    raise TypeError(
-                        f"Node {self} received data of type {type(datum)} from upstream {self._upstreams[i]},\n"
-                        f"but expected type {expected_type}.\n"
-                        f"Type check failed: {e}"
-                    ) from e
+        register_checkers()
+        expected_types = self._upstream_slots.types_for(len(data))
+        for i, (datum, expected_type) in enumerate(zip(data, expected_types)):
+            if expected_type is UNKNOWN:
+                continue
+            try:
+                check_type(
+                    datum,
+                    expected_type,
+                    collection_check_strategy=_COLLECTION_CHECK_STRATEGIES[level],
+                )
+            except TypeCheckError as e:
+                raise TypeError(
+                    f"Node {self} received data of type {type(datum)} from upstream {self._upstreams[i]},\n"
+                    f"but expected type {expected_type}.\n"
+                    f"Type check failed: {e}"
+                ) from e
 
     def _cleanup_old_data(self) -> None:
         """Should be called by `run` function only. Not thread-safe"""
@@ -515,10 +568,10 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
             raise ValueError("No upstream nodes available")
 
         # Create waiting threads to monitor new data from any upstream node
-        threads = []
+        threads: list[threading.Thread] = []
         result_event = threading.Event()
 
-        def upstream_watcher(upstream: "Node"):
+        def upstream_watcher(upstream: "Node[*tuple[Any, ...], Any]") -> None:
             upstream._new_data_available.clear()
             upstream._new_data_available.wait()
             result_event.set()  # Set the result event when new data is available from any upstream node

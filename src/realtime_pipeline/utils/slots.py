@@ -1,0 +1,293 @@
+"""A node's upstream slots, from its generic parameters or its target's signature."""
+
+import functools
+import inspect
+import sys
+import typing
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from types import FunctionType, MethodType, NoneType
+from typing import Any, Final, TypeVarTuple, Unpack, get_args, get_origin
+
+from realtime_pipeline.utils.typings import is_type_compatible
+
+
+class _Unknown:
+    """Type of `UNKNOWN`."""
+
+    def __repr__(self) -> str:
+        return "UNKNOWN"
+
+
+UNKNOWN: Final = _Unknown()
+"""The type of a slot nothing is known about: unannotated, or not resolvable.
+
+Unlike an explicit `Any`, it is never compared: an unknown slot accepts every
+upstream, and its data is not checked at runtime.
+"""
+
+
+@dataclass(frozen=True)
+class SlotLayout:
+    """The upstream slots of a node, in the order the target receives them.
+
+    Leading fixed slots, then at most one variadic part taking any number of
+    upstreams, then trailing fixed slots. Each entry is the slot's type, with
+    `None` normalised to `NoneType`, or `UNKNOWN`.
+    """
+
+    leading: tuple[object, ...] = ()
+    variadic: object | None = None
+    """Element type of the variadic part; `None` if there is no variadic part."""
+    trailing: tuple[object, ...] = ()
+
+    @property
+    def has_variadic(self) -> bool:
+        return self.variadic is not None
+
+    @property
+    def fixed_count(self) -> int:
+        """Number of fixed slots, i.e. the fewest upstreams that fill the node."""
+        return len(self.leading) + len(self.trailing)
+
+    def slot_types(self) -> tuple[object, ...]:
+        """Every slot's type: leading, then the variadic element, then trailing."""
+        variadic = () if self.variadic is None else (self.variadic,)
+        return (*self.leading, *variadic, *self.trailing)
+
+    def types_for(self, count: int) -> tuple[object, ...]:
+        """The types of `count` upstreams assigned by count only, in order.
+
+        Fixed slots are filled first and the variadic part takes what remains, so
+        when fewer than `fixed_count` upstreams exist the trailing slots not
+        reached are the missing ones.
+        """
+        if self.variadic is None:
+            return (*self.leading, *self.trailing)[:count]
+        in_variadic = max(0, count - self.fixed_count)
+        assigned = (*self.leading, *(self.variadic,) * in_variadic, *self.trailing)
+        return assigned[:count]
+
+
+UNTYPED: Final = SlotLayout(variadic=UNKNOWN)
+"""Layout of a node without any type information: any number of unknown slots."""
+
+
+def layout_from_type_args(args: tuple[object, ...]) -> SlotLayout:
+    """The layout described by the upstream part of `Node[...]`'s parameters."""
+    leading: list[object] = []
+    trailing: list[object] = []
+    variadic: object | None = None
+    for kind, tp in _flatten(args):
+        if kind == "variadic":
+            if variadic is not None:
+                raise TypeError("Node declares more than one variadic upstream part")
+            variadic = tp
+        else:
+            (leading if variadic is None else trailing).append(_normalize(tp))
+    return SlotLayout(tuple(leading), variadic, tuple(trailing))
+
+
+def _flatten(args: tuple[object, ...]) -> Iterator[tuple[str, object]]:
+    """Yields `("fixed", type)` and `("variadic", element type)`, expanding unpacked tuples."""
+    for arg in args:
+        unpacked = _unpacked(arg)
+        if unpacked is None:
+            yield "fixed", arg
+        elif isinstance(unpacked, TypeVarTuple):
+            yield "variadic", UNKNOWN
+        elif get_origin(unpacked) is tuple:
+            items = get_args(unpacked)
+            if len(items) == 2 and items[1] is Ellipsis:
+                yield "variadic", _normalize(items[0])
+            else:
+                yield from _flatten(items)
+        else:
+            yield "variadic", UNKNOWN
+
+
+def _unpacked(arg: object) -> object | None:
+    """`X` if `arg` is `*X` or `Unpack[X]`, else `None`."""
+    if get_origin(arg) is Unpack:
+        return get_args(arg)[0]
+    if getattr(arg, "__unpacked__", False):
+        # `*tuple[...]` is the plain generic alias `tuple[...]` marked as unpacked.
+        return typing.cast("Any", arg).__origin__[get_args(arg)]
+    return None
+
+
+def is_unpacked(arg: object) -> bool:
+    return _unpacked(arg) is not None
+
+
+def _normalize(tp: object) -> object:
+    return NoneType if tp is None else tp
+
+
+def layout_from_signature(target: Callable[..., object]) -> SlotLayout | None:
+    """The layout of `target`'s positional parameters.
+
+    Each positional parameter is a fixed slot, including positional-only ones and
+    those with defaults, and `*args` is the variadic part. Each annotation is
+    resolved on its own; one that cannot be resolved is `UNKNOWN`. `None` if the
+    signature cannot be read.
+    """
+    signature = _signature(target)
+    if signature is None:
+        return None
+    namespace = _globals_of(target)
+    leading: list[object] = []
+    variadic: object | None = None
+    for param in signature.parameters.values():
+        if param.kind in (param.POSITIONAL_ONLY, param.POSITIONAL_OR_KEYWORD):
+            leading.append(_resolve(param.annotation, namespace))
+        elif param.kind == param.VAR_POSITIONAL:
+            variadic = _resolve(param.annotation, namespace)
+    return SlotLayout(tuple(leading), variadic)
+
+
+def check_target_parameters(target: Callable[..., object]) -> None:
+    """Raises `TypeError` if `target` has a required keyword-only parameter.
+
+    Upstream data is passed positionally only, so such a target can never be called.
+    """
+    signature = _signature(target)
+    if signature is None:
+        return
+    for param in signature.parameters.values():
+        if param.kind == param.KEYWORD_ONLY and param.default is param.empty:
+            raise TypeError(
+                f"Target {target!r} has the required keyword-only parameter "
+                f"{param.name!r}, but upstream data is passed positionally only"
+            )
+
+
+def _signature(target: Callable[..., object]) -> inspect.Signature | None:
+    try:
+        if sys.version_info >= (3, 14):
+            import annotationlib  # novermin
+
+            # The default format evaluates every annotation at once and fails on
+            # the first unresolvable one, while FORWARDREF keeps those as references.
+            forward_ref = annotationlib.Format.FORWARDREF  # novermin
+            return inspect.signature(target, annotation_format=forward_ref)  # novermin
+        return inspect.signature(target)
+    except (TypeError, ValueError, NameError):
+        return None
+
+
+def _globals_of(target: Callable[..., object]) -> dict[str, Any]:
+    """The globals the target's annotations are evaluated in."""
+    obj: object = inspect.unwrap(target)
+    while isinstance(obj, functools.partial):
+        obj = typing.cast("functools.partial[object]", obj).func
+    if not isinstance(obj, FunctionType | MethodType):
+        # A callable instance is annotated on its class's `__call__`.
+        obj = type(obj).__call__
+    namespace = getattr(obj, "__globals__", None)
+    return (
+        typing.cast("dict[str, Any]", namespace) if isinstance(namespace, dict) else {}
+    )
+
+
+class _Annotated:
+    """Carries one annotation, so `typing.get_type_hints` resolves it on its own."""
+
+    def __init__(self, annotation: object) -> None:
+        self.__annotations__ = {"annotation": annotation}
+
+
+def _resolve(annotation: object, namespace: dict[str, Any]) -> object:
+    if annotation is inspect.Parameter.empty:
+        return UNKNOWN
+    try:
+        hints = typing.get_type_hints(
+            _Annotated(annotation), globalns=namespace, include_extras=True
+        )
+    except Exception:  # noqa: BLE001 - any failure means the annotation is unknown
+        return UNKNOWN
+    return _normalize(hints["annotation"])
+
+
+def merge_layouts(
+    declared: SlotLayout | None, from_target: SlotLayout | None, node: object
+) -> SlotLayout:
+    """Combines the layout from `Node[...]` with the one from the target's signature.
+
+    The declared layout wins, but the two must agree: the same fixed slots and the
+    same variadic shape, where declared fixed slots beyond the target's positional
+    parameters may fall into the target's `*args`, and every declared type must be
+    accepted by the target's annotation at that position. Unknown types always agree.
+    """
+    # An unresolved `*Ts` in a generic subclass's bases declares nothing.
+    if declared is None or declared == UNTYPED:
+        return from_target or UNTYPED
+    if from_target is None:
+        return declared
+
+    def conflict(detail: str) -> TypeError:
+        return TypeError(
+            f"Node {node} declares upstreams {_describe(declared)}, "
+            f"but its target accepts {_describe(from_target)}: {detail}"
+        )
+
+    target_fixed = from_target.leading
+    pairs: list[tuple[object, object]]
+    if from_target.variadic is None:
+        if declared.has_variadic:
+            raise conflict("the target has no *args for the variadic part")
+        if len(declared.leading) != len(target_fixed):
+            raise conflict(
+                f"{len(declared.leading)} slots declared, "
+                f"{len(target_fixed)} positional parameters"
+            )
+        pairs = list(zip(declared.leading, target_fixed, strict=True))
+    else:
+        if not declared.has_variadic:
+            raise conflict("the target takes *args but no variadic part is declared")
+        if len(declared.leading) < len(target_fixed):
+            raise conflict(
+                f"{len(target_fixed)} positional parameters, but only "
+                f"{len(declared.leading)} fixed slots declared before the variadic part"
+            )
+        in_args = (
+            *declared.leading[len(target_fixed) :],
+            declared.variadic,
+            *declared.trailing,
+        )
+        pairs = [
+            *zip(declared.leading, target_fixed, strict=False),
+            *((tp, from_target.variadic) for tp in in_args),
+        ]
+    for declared_type, accepted_type in pairs:
+        if declared_type is UNKNOWN or accepted_type is UNKNOWN:
+            continue
+        if not is_type_compatible(declared_type, accepted_type):
+            raise conflict(f"{declared_type} is not accepted as {accepted_type}")
+    return declared
+
+
+def _describe(layout: SlotLayout) -> str:
+    parts = [repr(tp) for tp in layout.leading]
+    if layout.has_variadic:
+        parts.append(f"*{layout.variadic!r}...")
+    parts += [repr(tp) for tp in layout.trailing]
+    return f"({', '.join(parts)})"
+
+
+def node_type_args(node: object, node_class: type) -> tuple[object, ...] | None:
+    """The parameters of `Node[...]` for `node`, or `None` if not declared.
+
+    Read from the instance's `__orig_class__` (`Node[int, str](...)`), otherwise
+    from the first `Node[...]` among the bases of the node's classes
+    (`class Sub(Node[int, str])`).
+    """
+    orig_class = getattr(node, "__orig_class__", None)
+    if get_origin(orig_class) is node_class:
+        return get_args(orig_class) or None
+    for cls in type(node).__mro__:
+        orig_bases: tuple[object, ...] = cls.__dict__.get("__orig_bases__", ())
+        for base in orig_bases:
+            if get_origin(base) is node_class:
+                return get_args(base) or None
+    return None

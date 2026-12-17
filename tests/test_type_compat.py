@@ -3,12 +3,23 @@
 import unittest
 from collections import Counter, OrderedDict, deque
 from collections.abc import Callable, Iterable, Mapping, MutableSequence, Sequence
-from typing import Any, Concatenate, Generic, Optional, ParamSpec, TypeVar, Union
+from typing import (
+    Any,
+    Concatenate,
+    Generic,
+    Optional,
+    ParamSpec,
+    TypeVar,
+    TypeVarTuple,
+    Union,
+    Unpack,
+)
 
 from realtime_pipeline import Node
 
 T = TypeVar("T")
 P = ParamSpec("P")
+Ts = TypeVarTuple("Ts")
 
 
 def connect(upstream_type: Any, downstream_expects: Any) -> None:
@@ -341,6 +352,114 @@ class TestCallables(CompatTestCase):
         self.assertRejected(Callable[[Sequence[str]], int], Callable[[list[int]], int])
         self.assertAccepted(Callable[[], list[int]], Callable[[], Sequence[int]])
         self.assertRejected(Callable[[], list[str]], Callable[[], Sequence[int]])
+
+
+IntThenTs = tuple[int, *Ts]
+StrThenTs = tuple[str, *Ts]
+
+
+class TestTuples(CompatTestCase):
+    def test_fixed_tuples_compare_positionally_with_equal_length(self):
+        self.assertAccepted(tuple[bool, str], tuple[int, str])
+        self.assertRejected(tuple[int, str], tuple[str, int])
+        self.assertRejected(tuple[int, str], tuple[int])
+        self.assertRejected(tuple[int], tuple[int, str])
+
+    def test_fixed_tuple_is_accepted_by_unbounded_tuple_of_fitting_items(self):
+        self.assertAccepted(tuple[int, int], tuple[int, ...])
+        self.assertAccepted(tuple[int, bool], tuple[int, ...])
+        self.assertRejected(tuple[int, str], tuple[int, ...])
+
+    def test_unbounded_tuple_is_rejected_by_any_fixed_length(self):
+        self.assertRejected(tuple[int, ...], tuple[int, int])
+        self.assertRejected(tuple[int, ...], tuple[int])
+        self.assertRejected(tuple[int, ...], tuple[()])
+
+    def test_tuple_counts_as_union_of_its_items_against_sequences(self):
+        self.assertAccepted(tuple[int, str], Sequence[int | str])
+        self.assertAccepted(tuple[int, str], Iterable[int | str])
+        self.assertRejected(tuple[int, str], Sequence[int])
+        self.assertRejected(tuple[int, str], Sequence[bytes])
+        self.assertAccepted(tuple[int, ...], Sequence[int])
+        self.assertRejected(tuple[int, ...], Sequence[str])
+        self.assertAccepted(tuple[int, *tuple[str, ...]], Iterable[int | str])
+        self.assertRejected(tuple[int, *tuple[str, ...]], Iterable[str])
+
+    def test_tuple_is_rejected_by_unrelated_classes(self):
+        self.assertRejected(tuple[int, str], list[int | str])
+        self.assertRejected(tuple[()], list[int])
+        self.assertRejected(tuple[int], Mapping[int, int])
+
+    def test_fixed_tuple_is_accepted_by_pep646_tuple_it_fits(self):
+        self.assertAccepted(tuple[int, str], tuple[int, *tuple[str, ...]])
+        self.assertAccepted(tuple[int], tuple[int, *tuple[str, ...]])
+        self.assertAccepted(
+            tuple[int, str, str, bytes], tuple[int, *tuple[str, ...], bytes]
+        )
+        self.assertRejected(tuple[int, str], tuple[int, *tuple[str, ...], bytes])
+        self.assertRejected(tuple[str, str], tuple[int, *tuple[str, ...]])
+
+    def test_pep646_tuple_is_rejected_by_fixed_tuple(self):
+        self.assertRejected(tuple[int, *tuple[str, ...]], tuple[int, str])
+        self.assertRejected(tuple[int, *tuple[str, ...]], tuple[int])
+
+    def test_pep646_tuples_need_enough_fixed_items(self):
+        self.assertAccepted(tuple[int, *tuple[str, ...]], tuple[int, *tuple[str, ...]])
+        self.assertAccepted(tuple[int, *tuple[int, ...]], tuple[int, ...])
+        self.assertAccepted(
+            tuple[int, int, *tuple[str, ...]], tuple[int, *tuple[int | str, ...]]
+        )
+        self.assertRejected(tuple[int, ...], tuple[int, *tuple[int, ...]])
+        self.assertRejected(
+            tuple[int, *tuple[str, ...]], tuple[int, *tuple[str, ...], bytes]
+        )
+        self.assertRejected(
+            tuple[int, *tuple[str, ...], bytes], tuple[int, *tuple[str, ...]]
+        )
+
+    def test_unbounded_part_counts_as_one_item_when_aligning_from_the_end(self):
+        # Matches pyright, which accepts this even though `(1,)` ends in an int.
+        self.assertAccepted(
+            tuple[int, *tuple[str, ...]], tuple[*tuple[int | str, ...], str]
+        )
+        self.assertAccepted(tuple[int, *tuple[int, ...]], tuple[*tuple[int, ...], int])
+        self.assertRejected(
+            tuple[int, *tuple[str, ...]], tuple[*tuple[int | str, ...], int]
+        )
+        self.assertRejected(
+            tuple[int, int, *tuple[str, ...]], tuple[int, *tuple[int | str, ...], int]
+        )
+
+    def test_unpack_spelling_is_equivalent_to_star(self):
+        self.assertAccepted(tuple[int, str], tuple[int, Unpack[tuple[str, ...]]])  # noqa: UP044
+        self.assertRejected(tuple[int, Unpack[tuple[str, ...]]], tuple[int, str])  # noqa: UP044
+
+    def test_empty_tuple_is_accepted_only_by_empty_or_unbounded_tuple(self):
+        self.assertAccepted(tuple[()], tuple[()])
+        self.assertAccepted(tuple[()], tuple[int, ...])
+        self.assertAccepted(tuple[()], tuple[*tuple[str, ...]])
+        self.assertAccepted(tuple[()], Sequence[int])
+        self.assertRejected(tuple[()], tuple[int])
+        self.assertRejected(tuple[int], tuple[()])
+        self.assertRejected(tuple[()], tuple[int, *tuple[str, ...]])
+
+    def test_type_var_tuple_items_are_unknown(self):
+        self.assertAccepted(IntThenTs, tuple[int, *tuple[str, ...]])
+        self.assertRejected(StrThenTs, tuple[int, *tuple[str, ...]])
+        self.assertRejected(IntThenTs, tuple[int, str])
+
+    def test_tuples_are_compared_when_nested(self):
+        self.assertAccepted(list[tuple[int, int]], list[tuple[int, ...]])
+        self.assertRejected(list[tuple[int, ...]], list[tuple[int, int]])
+        self.assertAccepted(
+            dict[str, tuple[int, str]], Mapping[str, Sequence[int | str]]
+        )
+        self.assertRejected(dict[str, tuple[int, str]], Mapping[str, Sequence[int]])
+
+    def test_bare_tuple_accepts_every_tuple(self):
+        self.assertAccepted(tuple[int, str], tuple)
+        self.assertAccepted(tuple[int, *tuple[str, ...]], tuple)
+        self.assertAccepted(tuple[()], tuple)
 
 
 if __name__ == "__main__":

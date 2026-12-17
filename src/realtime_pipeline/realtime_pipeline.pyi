@@ -7,6 +7,7 @@ from typing import Any, Generic, Literal, NoReturn, TypeAlias, TypeVar, TypeVarT
 from _typeshed import Incomplete
 
 from realtime_pipeline.manager.progress import ProgressManager
+from realtime_pipeline.utils.slots import SlotLayout
 
 __all__ = ["Node", "TypeCheckLevel"]
 
@@ -16,6 +17,20 @@ DownstreamT = TypeVar("DownstreamT")
 TypeCheckLevel: TypeAlias = Literal["all", "first", "off"]
 
 class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
+    """A thread that processes the newest time-aligned data from its upstream nodes.
+
+    The generic parameters are the upstream types followed by the downstream type:
+    the last parameter is the single type this node produces, and every parameter
+    before it is an upstream slot, as in `Node[int, *tuple[str, ...], float]`.
+    Without generic parameters, the slots and their types come from the target's
+    positional parameters and `*args`; when both are given they must agree.
+    """
+    def __class_getitem__(cls, params: Any) -> Any:
+        """Rejects `Node[...]` whose last parameter is unpacked, i.e. lacks a downstream type.
+
+        Python would otherwise move the variadic part's element into the downstream
+        position, reading `Node[int, *tuple[str, ...]]` as `Node[int, *tuple[str, ...], str]`.
+        """
     _data_lock: Incomplete
     _data: Incomplete
     _new_data_available: Incomplete
@@ -24,9 +39,9 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
     _used_data_time: list[Timestamp]
     _used_data_time_lock: Incomplete
     _process_start: float | None
-    _last_downstream_gots: dict[Node, Timestamp]
+    _last_downstream_gots: dict[Node[*tuple[Any, ...], Any], Timestamp]
     _subscribe_lock: Incomplete
-    _upstreams: list[Node]
+    _upstreams: list[Node[*tuple[Any, ...], Any]]
     _has_upstreams_event: Incomplete
     acceptable_time_bias: float
     _check_upstream_types: TypeCheckLevel
@@ -76,7 +91,12 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
             check_downstream_type ("all" | "first" | "off"): How to check, at runtime, that the data this node produces matches its declared downstream type. Same values as `check_upstream_types`. Defaults to "off".
         """
     @cached_property
-    def _expected_upstream(self) -> tuple[Any, ...] | None: ...
+    def _upstream_slots(self) -> SlotLayout:
+        """The upstream slots, from `Node[...]` and the target's signature.
+
+        Lazy because Python sets `__orig_class__` only after `__init__` returns.
+        Raises `TypeError` if the two declarations conflict.
+        """
     @cached_property
     def _expected_downstream(self) -> Any: ...
     @property
@@ -131,13 +151,15 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
     def unsubscribe_from(self, upstream_node: Node[*tuple[Any, ...], Any]) -> None:
         """Unsubscribes this node from a upstream_node"""
     def _query_availables(
-        self, downstream: Node, block: bool = True
+        self, downstream: Node[*tuple[Any, ...], Any], block: bool = True
     ) -> list[Timestamp]:
         """Tries to query available data timestamps for the downstream node.
         If `block` is True, it will return with currently available timestamps or block until one is available.
         If `block` is False, it will return immediately with available timestamps or an empty list.
         """
-    def _give_data(self, timestamp: Timestamp, subscriber: Node) -> DownstreamT: ...
+    def _give_data(
+        self, timestamp: Timestamp, subscriber: Node[*tuple[Any, ...], Any]
+    ) -> DownstreamT: ...
     def _get_from_upstream(self) -> tuple[tuple[*UpstreamT], Timestamp]: ...
     def _check_data_matches_expected_upstream(
         self, data: tuple[*UpstreamT], level: TypeCheckLevel

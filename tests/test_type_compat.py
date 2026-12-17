@@ -907,6 +907,141 @@ class Money:
         return self
 
 
+class AssignedSize:
+    def __init__(self) -> None:
+        self.size = 3
+
+
+class AnnotatedAssignedSize:
+    def __init__(self) -> None:
+        self.size: int = 3
+
+
+class StrAssignedSize:
+    def __init__(self) -> None:
+        self.size: str = "3"
+
+
+class ResetSize:
+    def reset(self) -> None:
+        self.size = 0
+
+
+class InheritedStrSize(StrAssignedSize):
+    pass
+
+
+class Greeter(Protocol):
+    def greet(self, who: str) -> str: ...
+
+
+class KeywordGreeter(Protocol):
+    def greet(self, *, who: str) -> str: ...
+
+
+class OptionalKeywordGreeter(Protocol):
+    def greet(self, *, who: str = "") -> str: ...
+
+
+class KeywordOnly:
+    def greet(self, *, who: str) -> str:
+        return who
+
+
+class KeywordOnlyObject:
+    def greet(self, *, who: object) -> str:
+        return ""
+
+
+class KeywordOnlyInt:
+    def greet(self, *, who: int) -> str:
+        return ""
+
+
+class KeywordOnlyRenamed:
+    def greet(self, *, name: str) -> str:
+        return name
+
+
+class PositionalOnly:
+    def greet(self, who: str, /) -> str:
+        return who
+
+
+class Renamed:
+    def greet(self, name: str) -> str:
+        return name
+
+
+class ExtraOptional:
+    def greet(self, who: str, loud: bool = False, *, end: str = "") -> str:
+        return who
+
+
+class ExtraRequired:
+    def greet(self, who: str, loud: bool) -> str:
+        return who
+
+
+class ExtraKeywordRequired:
+    def greet(self, who: str, *, loud: bool) -> str:
+        return who
+
+
+class StarArgs:
+    def greet(self, *args: str) -> str:
+        return ""
+
+
+class StarArgsAndKwargs:
+    def greet(self, *args: str, **kwargs: str) -> str:
+        return ""
+
+
+class OnlyKwargs:
+    def greet(self, **kwargs: str) -> str:
+        return ""
+
+
+class UntypedGreeter:
+    def greet(self, who):  # pyright: ignore[reportMissingParameterType, reportUnknownParameterType]
+        return who  # pyright: ignore[reportUnknownVariableType]
+
+
+class UntypedKeywordOnly:
+    def greet(self, *, who):  # pyright: ignore[reportMissingParameterType, reportUnknownParameterType]
+        return who  # pyright: ignore[reportUnknownVariableType]
+
+
+class IntReaderProtocol(Reader[int], Protocol):
+    pass
+
+
+class StrReader:
+    def read(self) -> str:
+        return ""
+
+
+class StrGenericReader(GenericReader[str]):
+    pass
+
+
+class IntGenericReader(GenericReader[int]):
+    pass
+
+
+class SizeOf(Generic[T]):
+    size: T
+
+
+class StrSizeOf(SizeOf[str]):
+    pass
+
+
+class IntSizeOf(SizeOf[int]):
+    pass
+
+
 class TestProtocols(CompatTestCase):
     def test_structural_implementation_is_accepted(self):
         self.assertAccepted(Camera, HasData)
@@ -947,6 +1082,46 @@ class TestProtocols(CompatTestCase):
         self.assertAccepted(Link, Chained)
         self.assertAccepted(Money, Addable)
         self.assertRejected(Camera, Chained)
+
+    def test_attributes_assigned_in_methods_are_members(self):
+        self.assertAccepted(AssignedSize, HasSize)
+        self.assertAccepted(AnnotatedAssignedSize, HasSize)
+        self.assertAccepted(ResetSize, HasSize)
+        self.assertRejected(StrAssignedSize, HasSize)
+        self.assertRejected(InheritedStrSize, HasSize)
+
+    def test_method_parameters_are_matched_by_kind_and_name(self):
+        self.assertAccepted(ExtraOptional, Greeter)
+        self.assertAccepted(StarArgsAndKwargs, Greeter)
+        self.assertAccepted(UntypedGreeter, Greeter)
+        self.assertRejected(KeywordOnly, Greeter)
+        self.assertRejected(PositionalOnly, Greeter)
+        self.assertRejected(Renamed, Greeter)
+        self.assertRejected(ExtraRequired, Greeter)
+        self.assertRejected(ExtraKeywordRequired, Greeter)
+        self.assertRejected(StarArgs, Greeter)
+        self.assertRejected(UntypedKeywordOnly, Greeter)
+
+    def test_keyword_only_parameters_are_compared_by_name(self):
+        self.assertAccepted(KeywordOnly, KeywordGreeter)
+        self.assertAccepted(KeywordOnlyObject, KeywordGreeter)
+        self.assertAccepted(ExtraOptional, KeywordGreeter)
+        self.assertAccepted(OnlyKwargs, KeywordGreeter)
+        self.assertRejected(KeywordOnlyInt, KeywordGreeter)
+        self.assertRejected(KeywordOnlyRenamed, KeywordGreeter)
+        self.assertRejected(PositionalOnly, KeywordGreeter)
+
+    def test_optional_parameter_needs_a_default(self):
+        self.assertRejected(KeywordOnly, OptionalKeywordGreeter)
+        self.assertRejected(KeywordOnlyObject, OptionalKeywordGreeter)
+
+    def test_members_inherited_through_a_parameterised_base_are_substituted(self):
+        self.assertRejected(StrReader, IntReaderProtocol)
+        self.assertAccepted(IntReader, IntReaderProtocol)
+        self.assertRejected(StrGenericReader, Reader[int])
+        self.assertAccepted(IntGenericReader, Reader[int])
+        self.assertRejected(StrSizeOf, HasSize)
+        self.assertAccepted(IntSizeOf, HasSize)
 
     def test_target_annotated_with_a_protocol(self):
         def sink(frame: HasData) -> None: ...

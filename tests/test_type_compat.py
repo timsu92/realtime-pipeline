@@ -334,6 +334,42 @@ class TestCallables(CompatTestCase):
         self.assertAccepted(Callable[[Any], int], Callable[[Any], int])
         self.assertRejected(Callable[[Any], int], Callable[[int], int])
 
+    def test_any_nested_inside_a_parameter_keeps_its_side_meaning(self):
+        # The downstream's `Any` stays a wildcard and the upstream's stays strict,
+        # even though parameters are compared in the reverse direction.
+        self.assertAccepted(Callable[[list[int]], int], Callable[[list[Any]], int])
+        self.assertRejected(Callable[[list[Any]], int], Callable[[list[int]], int])
+        self.assertAccepted(Callable[[list[Any]], int], Callable[[list[Any]], int])
+        self.assertAccepted(
+            Callable[[dict[str, int]], int], Callable[[dict[str, Any]], int]
+        )
+        self.assertRejected(
+            Callable[[dict[str, Any]], int], Callable[[dict[str, int]], int]
+        )
+
+    def test_nested_callables_flip_direction_twice(self):
+        # A callback's parameters sit in a covariant position again.
+        self.assertAccepted(
+            Callable[[Callable[[int], None]], None],
+            Callable[[Callable[[object], None]], None],
+        )
+        self.assertRejected(
+            Callable[[Callable[[object], None]], None],
+            Callable[[Callable[[int], None]], None],
+        )
+        self.assertAccepted(
+            Callable[[Callable[[Any], None]], None],
+            Callable[[Callable[[Any], None]], None],
+        )
+        self.assertAccepted(
+            Callable[[Callable[[int], None]], None],
+            Callable[[Callable[[Any], None]], None],
+        )
+        self.assertRejected(
+            Callable[[Callable[[Any], None]], None],
+            Callable[[Callable[[int], None]], None],
+        )
+
     def test_param_spec_and_concatenate_are_treated_as_ellipsis(self):
         for returns_int, returns_str in (
             (ParamSpecToInt, ParamSpecToStr),

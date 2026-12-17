@@ -61,24 +61,6 @@ class SlotLayout:
         """Number of fixed slots, i.e. the fewest upstreams that fill the node."""
         return len(self.leading) + len(self.trailing)
 
-    def slot_types(self) -> tuple[object, ...]:
-        """Every slot's type: leading, then the variadic element, then trailing."""
-        variadic = () if self.variadic is None else (self.variadic,)
-        return (*self.leading, *variadic, *self.trailing)
-
-    def types_for(self, count: int) -> tuple[object, ...]:
-        """The types of `count` upstreams assigned by count only, in order.
-
-        Fixed slots are filled first and the variadic part takes what remains, so
-        when fewer than `fixed_count` upstreams exist the trailing slots not
-        reached are the missing ones.
-        """
-        if self.variadic is None:
-            return (*self.leading, *self.trailing)[:count]
-        in_variadic = max(0, count - self.fixed_count)
-        assigned = (*self.leading, *(self.variadic,) * in_variadic, *self.trailing)
-        return assigned[:count]
-
     def describe(self) -> str:
         """The slot types in order, the variadic part written as `*T...`."""
         return _describe_layout(self)

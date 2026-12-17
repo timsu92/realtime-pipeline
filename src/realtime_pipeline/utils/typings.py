@@ -1,4 +1,5 @@
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from types import NoneType, UnionType
 from typing import (
     Any,
@@ -7,11 +8,13 @@ from typing import (
     TypeGuard,
     TypeVar,
     Union,
+    Unpack,
     cast,
     get_args,
     get_origin,
 )
 
+from .ndarray_types import ndarray_parts
 from .typeshed_bases import GenericBases, typeshed_generic_bases
 
 
@@ -50,6 +53,9 @@ def is_type_compatible(actual_type: object, expected_type: object) -> bool:
       An upstream ``...`` parameter list is accepted only by a downstream
       ``...``, which accepts any parameters. ``ParamSpec`` and ``Concatenate``
       count as ``...``.
+    - Tuples follow pyright, PEP 646 unpacked tuples included: fixed items
+      compare positionally, ``tuple[int, int]`` → ``tuple[int, ...]`` but not
+      the reverse, and against ``Sequence`` a tuple is the union of its items.
     """
     actual_type = _normalize(actual_type)
     expected_type = _normalize(expected_type)
@@ -71,6 +77,11 @@ def is_type_compatible(actual_type: object, expected_type: object) -> bool:
         return all(is_type_compatible(m, expected_type) for m in get_args(actual_type))
     if _is_union_origin(expected_origin):
         return any(is_type_compatible(actual_type, m) for m in get_args(expected_type))
+    ndarray_result = _ndarray_compatible(actual_type, expected_type)
+    if ndarray_result is not None:
+        return ndarray_result
+    if actual_origin is tuple:
+        return _tuple_compatible(actual_type, expected_type)
 
     actual_cls = actual_type if actual_origin is None else actual_origin
     expected_cls = expected_type if expected_origin is None else expected_origin
@@ -103,6 +114,30 @@ def _type_var_accepts(type_var: TypeVar, actual_type: object) -> bool:
     if type_var.__bound__ is not None:
         return is_type_compatible(actual_type, type_var.__bound__)
     return True
+
+
+_UNKNOWN_SCALAR = TypeVar("_UNKNOWN_SCALAR")
+
+
+def _ndarray_compatible(actual_type: object, expected_type: object) -> bool | None:
+    """Compare two numpy ndarray types by class and dtype, ignoring the shape.
+
+    ``None`` if either is not an ndarray type. An undeclared dtype counts as an
+    unbound ``TypeVar``: a wildcard downstream, unchecked upstream.
+    """
+    expected = ndarray_parts(expected_type)
+    if expected is None:
+        return None
+    actual = ndarray_parts(actual_type)
+    if actual is None:
+        return None
+    (actual_cls, actual_scalar), (expected_cls, expected_scalar) = actual, expected
+    if not issubclass(actual_cls, expected_cls):
+        return False
+    return is_type_compatible(
+        _UNKNOWN_SCALAR if actual_scalar is None else actual_scalar,
+        _UNKNOWN_SCALAR if expected_scalar is None else expected_scalar,
+    )
 
 
 def _args_compatible(
@@ -171,6 +206,108 @@ def _is_gradual_params(params: object) -> bool:
         params is Ellipsis
         or isinstance(params, ParamSpec)
         or get_origin(params) is Concatenate
+    )
+
+
+@dataclass(frozen=True)
+class _TupleShape:
+    """A tuple type as fixed leading items, an optional unbounded part, fixed trailing items."""
+
+    prefix: tuple[object, ...]
+    unbounded: tuple[object] | None  # (item type,) of the unbounded part
+    suffix: tuple[object, ...]
+
+    @property
+    def fixed_count(self) -> int:
+        return len(self.prefix) + len(self.suffix)
+
+    @property
+    def entries(self) -> tuple[object, ...]:
+        """The item types in order, the unbounded part counting as one entry."""
+        return self.prefix + (self.unbounded or ()) + self.suffix
+
+
+def _tuple_shape(tuple_type: object) -> _TupleShape:
+    prefix: list[object] = []
+    unbounded: tuple[object] | None = None
+    suffix: list[object] = []
+
+    def add(args: tuple[object, ...]) -> None:
+        nonlocal unbounded
+        if len(args) == 2 and args[1] is Ellipsis:
+            unbounded = (args[0],)
+            return
+        for arg in args:
+            inner = _unpacked_inner(arg)
+            if inner is None:
+                (prefix if unbounded is None else suffix).append(arg)
+            elif get_origin(inner) is tuple:
+                add(get_args(inner))
+            else:
+                # An unpacked TypeVarTuple: unknown items, like an upstream TypeVar.
+                unbounded = (_UNKNOWN,)
+
+    add(get_args(tuple_type))
+    return _TupleShape(tuple(prefix), unbounded, tuple(suffix))
+
+
+_UNKNOWN = TypeVar("_UNKNOWN")
+
+
+def _unpacked_inner(arg: object) -> object | None:
+    """What ``*X`` or ``Unpack[X]`` unpacks (``X``), or ``None`` if ``arg`` is not unpacked."""
+    if get_origin(arg) is Unpack:
+        return get_args(arg)[0]
+    if getattr(arg, "__unpacked__", False):
+        # ``*tuple[...]`` is the tuple alias itself with ``__unpacked__`` set.
+        return tuple[get_args(arg)]
+    return None
+
+
+def _tuple_compatible(actual_type: object, expected_type: object) -> bool:
+    """Compare a parameterised upstream tuple with a downstream type, as pyright does.
+
+    Against another tuple, the upstream must have at least as many fixed items
+    as the downstream. The downstream's leading items are then matched from the
+    start and its trailing items from the end, the upstream's unbounded part
+    counting as one item; whatever is left must fit the downstream's unbounded
+    part, and must be nothing if the downstream has none. Against any other
+    class, such as ``Sequence``, the tuple counts as the union of its item types.
+    """
+    actual = _tuple_shape(actual_type)
+    if get_origin(expected_type) is not tuple:
+        if not is_type_compatible(tuple, expected_type):
+            return False
+        expected_args = get_args(expected_type)
+        if not expected_args:
+            return True
+        expected_cls = get_origin(expected_type)
+        if not _is_class(expected_cls):
+            return False
+        for item in actual.entries:
+            item_args = _args_as_base(tuple, (item,), expected_cls)
+            if item_args is not None and not _args_compatible(item_args, expected_args):
+                return False
+        return True
+
+    expected = _tuple_shape(expected_type)
+    if expected.unbounded is None:
+        return (
+            actual.unbounded is None
+            and actual.fixed_count == expected.fixed_count
+            and _args_compatible(actual.entries, expected.entries)
+        )
+    if actual.fixed_count < expected.fixed_count:
+        return False
+    entries = actual.entries
+    middle_end = len(entries) - len(expected.suffix)
+    return (
+        _args_compatible(entries[: len(expected.prefix)], expected.prefix)
+        and _args_compatible(entries[middle_end:], expected.suffix)
+        and all(
+            is_type_compatible(item, expected.unbounded[0])
+            for item in entries[len(expected.prefix) : middle_end]
+        )
     )
 
 

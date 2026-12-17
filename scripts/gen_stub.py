@@ -14,10 +14,12 @@ same way ruff format behaves.
 
 import argparse
 import ast
+import copy
 import re
 import subprocess
 import sys
 import tempfile
+import textwrap
 from pathlib import Path
 
 from mypy.stubgen import generate_stubs, parse_options
@@ -78,12 +80,175 @@ def restore_type_alias_values(stub: str) -> str:
     return stub
 
 
+OVERLOAD_CAP = 8
+"""How many leading target parameters the `"ignore"` overloads check for `| Missing`.
+
+Each fixed arity up to the cap, and each fixed prefix before `*args`, gets its own
+overload. Targets with more parameters still have the first `OVERLOAD_CAP` checked
+and keep the types of the rest.
+"""
+
+OVERLOAD_IMPORTS = (
+    "from typing import overload\nfrom typing_extensions import deprecated\n"
+)
+OVERLOAD_TYPE_VARS = (
+    "".join(f"_A{i} = TypeVar('_A{i}')\n" for i in range(1, OVERLOAD_CAP + 2))
+    + "_V = TypeVar('_V')\n_R = TypeVar('_R')\n_Rest = TypeVarTuple('_Rest')\n"
+)
+DEPRECATED_PLAIN_VARIADIC = "annotate *args as `X | Missing`"
+NON_IGNORE_POLICIES = 'Literal[True, "warn_once", "warn_always", "error"] | None'
+
+
+def _ignore_shapes() -> list[tuple[list[str], str | None]]:
+    """The upstream shapes of the `"ignore"` overloads, in resolution order.
+
+    Each shape is the list of upstream types (with an unpacked variadic part
+    written as `*tuple[...]`) and the deprecation message, if any.
+
+    pyright takes the first overload that matches, so the order decides the
+    inferred shape:
+
+    - `*args` targets come first, because a function taking `*args` also matches
+      every fixed-arity `Callable`. Their fixed prefixes go from short to long,
+      since a longer prefix also matches a target with fewer leading parameters.
+    - Fixed arities go from long to short, since a shorter `Callable` also matches
+      a target whose extra parameters have defaults, and those are slots too.
+    - Beyond the cap, the first `OVERLOAD_CAP` parameters still need `Missing`.
+    - A target without parameters needs nothing, and is checked last because any
+      `*args` target matches it too.
+    """
+    missing = [f"_A{i} | Missing" for i in range(1, OVERLOAD_CAP + 1)]
+    shapes: list[tuple[list[str], str | None]] = []
+    shapes += [
+        (missing[:k] + ["*tuple[_V | Missing, ...]"], None)
+        for k in range(OVERLOAD_CAP + 1)
+    ]
+    shapes += [
+        (missing[:k] + ["*tuple[_V, ...]"], DEPRECATED_PLAIN_VARIADIC)
+        for k in range(OVERLOAD_CAP + 1)
+    ]
+    shapes += [(missing[:k], None) for k in range(OVERLOAD_CAP, 0, -1)]
+    shapes.append((missing + [f"_A{OVERLOAD_CAP + 1}", "*_Rest"], None))
+    shapes.append(([], None))
+    return shapes
+
+
+def _expr(source: str) -> ast.expr:
+    return ast.parse(source, mode="eval").body
+
+
+def _set_param(
+    func: ast.FunctionDef, name: str, annotation: str, default: str | None
+) -> None:
+    """Sets the annotation and default of a parameter of `func`."""
+    args = func.args
+    positional = args.posonlyargs + args.args
+    for index, arg in enumerate(positional):
+        if arg.arg == name:
+            arg.annotation = _expr(annotation)
+            first_default = len(positional) - len(args.defaults)
+            # A positional parameter cannot lose its default when earlier ones have one.
+            assert default is not None and index >= first_default
+            args.defaults[index - first_default] = _expr(default)
+            return
+    for index, arg in enumerate(args.kwonlyargs):
+        if arg.arg == name:
+            arg.annotation = _expr(annotation)
+            args.kw_defaults[index] = None if default is None else _expr(default)
+            return
+    raise ValueError(f"__init__ has no parameter {name!r}")
+
+
+def _init_overloads(init: ast.FunctionDef) -> list[ast.FunctionDef]:
+    """Builds the overloads of `Node.__init__` from stubgen's single signature."""
+
+    def variant(
+        self_type: str | None,
+        target: tuple[str, str] | None,
+        policies: tuple[str, str | None] | None,
+        deprecation: str | None = None,
+    ) -> ast.FunctionDef:
+        func = copy.deepcopy(init)
+        func.body = [ast.Expr(ast.Constant(...))]
+        func.decorator_list = [ast.Name("overload")]
+        if deprecation is not None:
+            func.decorator_list.append(
+                ast.Call(ast.Name("deprecated"), [ast.Constant(deprecation)], [])
+            )
+        if self_type is not None:
+            func.args.args[0].annotation = _expr(self_type)
+        if target is not None:
+            _set_param(func, "target", *target)
+        if policies is not None:
+            _set_param(func, "wait_on_no_upstream", *policies)
+        return func
+
+    overloads = [
+        # Without a target, the node overrides `run` and nothing can be checked.
+        variant(None, ("None", "None"), None),
+    ]
+    for upstreams, deprecation in _ignore_shapes():
+        upstream_list = ", ".join(upstreams)
+        self_type = f"Node[{upstream_list}, _R]" if upstreams else "Node[_R]"
+        overloads.append(
+            variant(
+                self_type,
+                # `...` because `target` comes after `acceptable_time_bias`, which
+                # has a default; the overload without a target catches omission.
+                (f"Callable[[{upstream_list}], _R]", "..."),
+                ('Literal["ignore"]', None),
+                deprecation,
+            )
+        )
+    # Other policies never pass `MISSING`, so the target keeps its own types.
+    overloads.append(variant(None, None, (NON_IGNORE_POLICIES, "None")))
+    return overloads
+
+
 def inject_init_overloads(stub: str) -> str:
     """Replaces `Node.__init__` with the generated overloads.
 
-    Not implemented yet: the stub keeps stubgen's single `__init__`.
+    Under `wait_on_no_upstream="ignore"` every target parameter must accept
+    `Missing`, and the node's upstream types are inferred from the target with
+    `| Missing` kept.
+
+    The overloads carry no docstring. Hovering `Node(...)` still shows
+    `__init__`'s, because pyright takes a docstring missing from a stub from the
+    source module next to it, which the package ships.
     """
-    return stub
+    tree = ast.parse(stub)
+    node_class = next(
+        node
+        for node in tree.body
+        if isinstance(node, ast.ClassDef) and node.name == "Node"
+    )
+    init = next(
+        node
+        for node in node_class.body
+        if isinstance(node, ast.FunctionDef) and node.name == "__init__"
+    )
+    assert init.end_lineno is not None and not init.decorator_list
+
+    indent = " " * init.col_offset
+    overloads = "\n".join(
+        textwrap.indent(ast.unparse(ast.fix_missing_locations(overload)), indent)
+        for overload in _init_overloads(init)
+    )
+
+    lines = stub.splitlines(keepends=True)
+    lines[init.lineno - 1 : init.end_lineno] = [overloads + "\n"]
+    stub = "".join(lines)
+
+    stub, count = re.subn(
+        r"^DownstreamT = TypeVar\(.*\)\n",
+        lambda match: match.group(0) + OVERLOAD_TYPE_VARS,
+        stub,
+        count=1,
+        flags=re.MULTILINE,
+    )
+    if count != 1:
+        raise ValueError("DownstreamT is not defined in the stub")
+    return OVERLOAD_IMPORTS + stub
 
 
 def run_ruff(*args: str, stub: str) -> str:

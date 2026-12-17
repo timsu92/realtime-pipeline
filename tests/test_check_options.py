@@ -7,7 +7,7 @@ import warnings
 from typing import Any
 
 from realtime_pipeline import Node
-from tests.harness import PipelineRun, park
+from tests.harness import PipelineRun, Run
 
 
 class TestUpstreamCheckOption(unittest.TestCase):
@@ -133,13 +133,10 @@ class TestSubscribeTimeCheckOption(unittest.TestCase):
         downstream.subscribe_to(upstream)
         downstream.check_upstream_types = "first"
         checks_before = CountingMeta.subclass_checks
-        for node in (upstream, downstream):
-            node.daemon = True
-            node.start()
-        try:
-            self.assertTrue(enough.wait(2.0))
-        finally:
-            park(upstream, downstream)
+        with Run(upstream, downstream) as run:
+            enough.wait(2.0)
+        self.assertEqual(run.errors, [])
+        self.assertGreaterEqual(len(received), 5)
         self.assertEqual(CountingMeta.subclass_checks, checks_before)
 
 

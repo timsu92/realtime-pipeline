@@ -5,6 +5,7 @@ import unittest
 from random import randint
 
 from realtime_pipeline import MISSING, Missing, Node
+from tests.harness import park
 
 
 def simple_processor(*data):
@@ -200,6 +201,7 @@ class TestNodeOneToOne(unittest.TestCase):
         self.downstream.daemon = True
         self.upstream._data.clear()
         self.downstream.start()
+        self.addCleanup(park, self.downstream)
         for i in range(1, 4):
             self.upstream._data[i] = f"test_data_{i}"
             self.upstream._new_data_available.set()

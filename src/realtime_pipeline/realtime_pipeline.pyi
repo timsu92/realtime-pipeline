@@ -1692,6 +1692,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
     _wiring: Incomplete
     wait_on_no_upstream: WaitPolicy
     __warn_no_upstream_shown: bool
+    copy_from_upstream: bool
+    copy_for_downstream: bool
     target: Callable[[*UpstreamT], DownstreamT] | None
     _progress_manager_ref: Incomplete
     @overload  # type: ignore[performance-limit]
@@ -1708,6 +1710,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: WaitPolicy | None = None,
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -1723,6 +1727,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -1738,6 +1744,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -1753,6 +1761,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -1770,6 +1780,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -1787,6 +1799,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -1802,6 +1816,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -1821,6 +1837,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -1838,6 +1856,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -1855,6 +1875,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -1870,6 +1892,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -1901,6 +1925,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -1925,6 +1951,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -1944,6 +1972,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -1961,6 +1991,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -1978,6 +2010,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -2011,6 +2045,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -2042,6 +2078,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -2067,6 +2105,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -2086,6 +2126,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -2103,6 +2145,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -2120,6 +2164,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -2155,6 +2201,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -2188,6 +2236,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -2221,6 +2271,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -2247,6 +2299,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -2273,6 +2327,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -2292,6 +2348,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -2309,6 +2367,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -2346,6 +2406,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -2381,6 +2443,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -2416,6 +2480,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -2451,6 +2517,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -2486,6 +2554,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -2513,6 +2583,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -2532,6 +2604,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -2549,6 +2623,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -2588,6 +2664,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -2625,6 +2703,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -2662,6 +2742,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -2699,6 +2781,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -2736,6 +2820,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -2773,6 +2859,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -2801,6 +2889,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -2829,6 +2919,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -2848,6 +2940,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -2866,6 +2960,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -2884,6 +2980,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -2902,6 +3000,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -2920,6 +3020,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -2938,6 +3040,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -2956,6 +3060,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -2976,6 +3082,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -2996,6 +3104,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -3014,6 +3124,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -3032,6 +3144,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -3066,6 +3180,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -3088,6 +3204,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -3108,6 +3226,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -3128,6 +3248,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -3146,6 +3268,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -3182,6 +3306,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -3210,6 +3336,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -3232,6 +3360,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -3252,6 +3382,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -3272,6 +3404,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -3290,6 +3424,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -3328,6 +3464,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -3364,6 +3502,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -3393,6 +3533,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -3422,6 +3564,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -3444,6 +3588,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -3464,6 +3610,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -3484,6 +3632,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -3524,6 +3674,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -3562,6 +3714,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -3600,6 +3754,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -3638,6 +3794,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -3668,6 +3826,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -3690,6 +3850,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -3710,6 +3872,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -3730,6 +3894,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -3772,6 +3938,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -3812,6 +3980,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -3852,6 +4022,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -3892,6 +4064,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -3932,6 +4106,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -3963,6 +4139,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -3994,6 +4172,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -4016,6 +4196,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     @deprecated(
@@ -4036,6 +4218,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4077,6 +4261,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4116,6 +4302,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4155,6 +4343,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4194,6 +4384,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4233,6 +4425,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4272,6 +4466,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4291,6 +4487,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4308,6 +4506,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4325,6 +4525,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4362,6 +4564,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4397,6 +4601,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4432,6 +4638,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4467,6 +4675,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4502,6 +4712,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4521,6 +4733,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4538,6 +4752,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4555,6 +4771,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4570,6 +4788,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4605,6 +4825,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4638,6 +4860,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4671,6 +4895,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4704,6 +4930,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4721,6 +4949,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4738,6 +4968,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4755,6 +4987,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4770,6 +5004,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4803,6 +5039,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4834,6 +5072,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4853,6 +5093,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4870,6 +5112,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4887,6 +5131,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4902,6 +5148,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4917,6 +5165,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4942,6 +5192,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4959,6 +5211,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4976,6 +5230,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -4993,6 +5249,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -5008,6 +5266,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -5023,6 +5283,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -5040,6 +5302,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -5057,6 +5321,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -5072,6 +5338,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -5087,6 +5355,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -5102,6 +5372,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -5117,6 +5389,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -5132,6 +5406,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -5147,6 +5423,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -5162,6 +5440,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -5177,6 +5457,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -5192,6 +5474,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -5207,6 +5491,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -5222,6 +5508,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -5237,6 +5525,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -5252,6 +5542,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         wait_on_no_upstream: Literal["ignore"],
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @overload
     def __init__(
@@ -5268,6 +5560,8 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         | None = None,
         check_upstream_types: TypeCheckLevel | bool = "first",
         check_downstream_type: TypeCheckLevel | bool = "off",
+        copy_from_upstream: bool = False,
+        copy_for_downstream: bool = False,
     ) -> None: ...
     @cached_property
     def _upstream_slots(self) -> SlotLayout:
@@ -5349,6 +5643,12 @@ class Node(threading.Thread, Generic[*UpstreamT, DownstreamT]):
         - `type(x) is int` is false for a bool, and `functools.singledispatch`
           picks a `bool` registration over an `int` one
         - subtracting NumPy bool arrays raises `TypeError`
+
+        Upstream and downstream share the data object, so a target that mutates a
+        `list[bool]` it received as `list[int]` (or a `list[int]` as `list[float]`)
+        can put items of the wrong type into the upstream\'s data. Enable
+        `copy_from_upstream` on this node, or `copy_for_downstream` on the
+        upstream, to give the target its own copy.
 
         Raises:
             ValueError: If upstream node is already subscribed, if `position` points

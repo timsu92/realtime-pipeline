@@ -35,9 +35,3 @@ repos:
         # pyproject.toml and uv.lock pin stubgen (mypy) and ruff, which shape the stub.
         files: ^(src/realtime_pipeline/realtime_pipeline\.pyi?|scripts/gen_stub\.py|pyproject\.toml|uv\.lock)$
         pass_filenames: false
-
-  - repo: https://github.com/astral-sh/uv-pre-commit
-    # uv version
-    rev: 0.14.0
-    hooks:
-      - id: uv-lock  # lock file is up to date

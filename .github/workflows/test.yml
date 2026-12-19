@@ -4,11 +4,19 @@ on:
   push:
     paths:
       - "uv.lock"
+      - "pyproject.toml"
       - "**/*.py"
+      - "**/*.pyi"
+      - "scripts/stubtest_allowlist.txt"
+      - ".github/workflows/test.yml"
   pull_request:
     paths:
       - "uv.lock"
+      - "pyproject.toml"
       - "**/*.py"
+      - "**/*.pyi"
+      - "scripts/stubtest_allowlist.txt"
+      - ".github/workflows/test.yml"
 
 jobs:
   test:
@@ -36,3 +44,30 @@ jobs:
 
       - name: Run unittests
         run: uv run python3 -m unittest discover tests
+
+  typing:
+    runs-on: 'ubuntu-latest'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.11"
+          enable-cache: true
+          cache-dependency-glob: |
+            **/pyproject.toml
+            **/uv.lock
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Type-check typing fixtures with pyright
+        run: uv run pyright
+
+      - name: Check that the generated stub is up to date
+        run: uv run python scripts/gen_stub.py --check
+
+      - name: Check that the stub agrees with the runtime module
+        run: uv run stubtest --allowlist scripts/stubtest_allowlist.txt realtime_pipeline.realtime_pipeline

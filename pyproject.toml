@@ -26,10 +26,11 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    "deprecation>=2.1.0",
     "readerwriterlock>=1.0.9",
     "sortedcontainers>=2.4.0",
     "typeguard>=4.4.4",
+    "typeshed-client>=2.15.0",
+    "typing-extensions>=4.14.0",
 ]
 
 [project.urls]
@@ -57,6 +58,9 @@ dev = [
     "vermin>=1.6.0",
     "sortedcontainers-stubs>=2.4.3",
     "realtime-pipeline[progress]",
+    "pyright>=1.1.414",
+    "mypy>=2.5.0",
+    "numpy>=2.4.6",
 ]
 
 [tool.commitizen]
@@ -65,4 +69,15 @@ tag_format = "v$version"
 version_scheme = "pep440"
 version_provider = "uv"
 update_changelog_on_bump = true
-major_version_zero = true
+
+[tool.pyright]
+include = ["tests/typing_fixtures"]
+pythonVersion = "3.11"
+typeCheckingMode = "strict"
+executionEnvironments = [
+    { root = "tests/typing_fixtures", reportUnnecessaryTypeIgnoreComment = "error", reportDeprecated = "error" },
+]
+
+[tool.ruff.lint.per-file-ignores]
+# The generated stub mirrors the runtime module, whose type variables are public.
+"src/realtime_pipeline/realtime_pipeline.pyi" = ["PYI001"]

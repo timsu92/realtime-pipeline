@@ -4,7 +4,8 @@ import time
 import unittest
 from random import randint
 
-from realtime_pipeline import Node
+from realtime_pipeline import MISSING, Missing, Node
+from tests.harness import Recorder, Run, once, park, silent, source
 
 
 def simple_processor(*data):
@@ -40,6 +41,33 @@ class BasicNodeFunctions(unittest.TestCase):
         self.downstream.unsubscribe_from(self.upstream)
         self.assertNotIn(self.downstream, self.upstream._last_downstream_gots)
         self.assertNotIn(self.upstream, self.downstream._upstreams)
+
+    def test_deprecated_subscribe_warns_with_version_and_replacement(self):
+        downstream = Node(target=simple_processor)
+        with self.assertWarnsRegex(
+            DeprecationWarning, r"0\.3\.0.*`subscribe_to`"
+        ) as caught:
+            self.upstream.subscribe(downstream)  # pyright: ignore[reportDeprecated]
+        self.assertEqual(caught.filename, __file__)
+        self.assertIn(self.upstream, downstream._upstreams)
+
+    def test_deprecated_unsubscribe_warns_with_version_and_replacement(self):
+        with self.assertWarnsRegex(
+            DeprecationWarning, r"0\.3\.0.*`unsubscribe_from`"
+        ) as caught:
+            self.upstream.unsubscribe(self.downstream)  # pyright: ignore[reportDeprecated]
+        self.assertEqual(caught.filename, __file__)
+        self.assertNotIn(self.upstream, self.downstream._upstreams)
+
+    def test_deprecated_methods_document_version_and_replacement(self):
+        self.assertIn(
+            "Deprecated since 0.3.0: use `subscribe_to` instead.",
+            Node.subscribe.__doc__,
+        )
+        self.assertIn(
+            "Deprecated since 0.3.0: use `unsubscribe_from` instead.",
+            Node.unsubscribe.__doc__,
+        )
 
     def test_query_availables_when_data_available(self):
         availables = self.upstream._query_availables(self.downstream, block=False)
@@ -111,20 +139,6 @@ class BasicNodeFunctions(unittest.TestCase):
         self.upstream._cleanup_old_data()
         self.assertEqual(len(self.upstream._data), 0)
 
-    def test_wait_for_any_upstream_data(self):
-        self.upstream._data.clear()
-        t = threading.Thread(
-            target=self.downstream._wait_for_any_upstream_data, daemon=True
-        )
-        t.start()
-        t.join(timeout=0.3)
-        self.assertTrue(t.is_alive(), "Thread should be waiting for new data")
-
-        # Simulate new data arrival
-        self.upstream._data[1.0] = "new_data"
-        self.upstream._new_data_available.set()
-        t.join()  # Should be able to get new data and finish
-
 
 class TestNodeOneToOne(unittest.TestCase):
     """Test one-to-one pub/sub relationship"""
@@ -173,6 +187,7 @@ class TestNodeOneToOne(unittest.TestCase):
         self.downstream.daemon = True
         self.upstream._data.clear()
         self.downstream.start()
+        self.addCleanup(park, self.downstream)
         for i in range(1, 4):
             self.upstream._data[i] = f"test_data_{i}"
             self.upstream._new_data_available.set()
@@ -193,7 +208,7 @@ class TestNodeMultipleUpstreams(unittest.TestCase):
         self.up2 = Node(target=lambda _: "up2_data")
         self.up3 = Node(target=lambda _: "up3_data")
         self.downstream = Node(
-            target=lambda datas: tuple(datas), acceptable_time_bias=1.5
+            target=lambda *datas: tuple(datas), acceptable_time_bias=1.5
         )
 
         # Subscribe downstream to all upstreams
@@ -289,7 +304,10 @@ class TestNodeMultipleToMultiple(unittest.TestCase):
         # Verify whether the final state is reasonable
         for i, downstream in enumerate(self.downstreams):
             with self.subTest(downstream=i):
-                self.assertEqual(len(downstream._upstreams), 0)
+                # Unsubscribing from a fixed slot leaves a hole (`None`).
+                self.assertEqual(
+                    [up for up in downstream._upstreams if up is not None], []
+                )
         for i, upstream in enumerate(self.upstreams):
             with self.subTest(upstream=i):
                 self.assertEqual(len(upstream._last_downstream_gots), 0)
@@ -351,6 +369,49 @@ class TestNodeEdgeCases(unittest.TestCase):
         self.assertEqual(len(downstream._upstreams), 1)
 
 
+class TestWaitingForUpstreamData(unittest.TestCase):
+    """A node waiting for data wakes on new data and on changes to its upstreams."""
+
+    def test_node_waiting_on_a_silent_upstream_wakes_when_it_unsubscribes(self):
+        recorder = Recorder()
+        node = Node[*tuple[int, ...], None](target=recorder, wait_on_no_upstream=True)
+        quiet, producing = silent(int), source(int, 1)
+        node.subscribe_to(quiet)
+        node.subscribe_to(producing)
+        with Run(quiet) as run:
+            run.start_producing(producing)
+            run.start(node)
+            time.sleep(0.1)  # The silent upstream holds the node back.
+            self.assertEqual(recorder.calls, [])
+            node.unsubscribe_from(quiet)
+            recorder.called.wait(2.0)
+        self.assertEqual(run.errors, [])
+        self.assertEqual(recorder.calls[:1], [(1,)])
+
+    def test_waiting_for_data_starts_no_threads(self):
+        # The upstream that produced once never gets data close enough in time to
+        # the other's, so the node keeps waiting for new data while it arrives.
+        node = Node[int, int, None](
+            target=Recorder().fixed(2),
+            wait_on_no_upstream=True,
+            acceptable_time_bias=0.001,
+        )
+        stale, producing = once(int, 1), source(int, 2)
+        node.subscribe_to(stale)
+        node.subscribe_to(producing)
+        with Run() as run:
+            run.start_producing(stale)
+            time.sleep(0.05)
+            run.start_producing(producing)
+            run.start(node)
+            time.sleep(0.05)
+            before = threading.active_count()
+            time.sleep(0.3)
+            after = threading.active_count()
+        self.assertEqual(run.errors, [])
+        self.assertLessEqual(after - before, 1)
+
+
 class TestNodeIncorrectConnection(unittest.TestCase):
     """Test behavior when nodes have incorrect upstream or downstream connections"""
 
@@ -375,7 +436,7 @@ class TestNodeIncorrectConnection(unittest.TestCase):
         """Test behavior when there are no upstream nodes and no type hint and ignore"""
         node = Node(target=lambda x: x, wait_on_no_upstream="ignore")
         datas, ts = node._before_target()
-        self.assertEqual(datas, ())
+        self.assertEqual(datas, (MISSING,))
         self.assertIsInstance(ts, float)
 
     def test_no_upstream_no_type_hint_error(self):
@@ -403,9 +464,11 @@ class TestNodeIncorrectConnection(unittest.TestCase):
 
     def test_no_upstream_with_type_hint_ignore(self):
         """Test behavior when there are no upstream nodes but with type hint and ignore"""
-        node = Node[int, int](target=lambda x: x, wait_on_no_upstream="ignore")
+        node = Node[int | Missing, int](
+            target=lambda x: x, wait_on_no_upstream="ignore"
+        )
         datas, ts = node._before_target()
-        self.assertEqual(datas, ())
+        self.assertEqual(datas, (MISSING,))
         self.assertIsInstance(ts, float)
 
     def test_no_upstream_with_type_hint_error(self):
@@ -439,13 +502,13 @@ class TestNodeIncorrectConnection(unittest.TestCase):
     def test_with_upstream_with_type_hint_ignore(self):
         """Test behavior when there are insufficient upstream nodes and ignore"""
         upstream = Node(target=lambda _: 123)
-        downstream = Node[int, int, int](
+        downstream = Node[int, int | Missing, int](
             target=lambda x, y: x, wait_on_no_upstream="ignore"
         )
         downstream.subscribe_to(upstream)
         upstream._after_target(123, 0)
         datas, ts = downstream._before_target()
-        self.assertEqual(datas, (123,))
+        self.assertEqual(datas, (123, MISSING))
         self.assertEqual(ts, 0)
 
     def test_with_upstream_with_type_hint_error(self):
@@ -517,8 +580,8 @@ class TestSubscribeToWithTypeChecking(unittest.TestCase):
         """Test subscribe_to fails when upstream output type doesn't match expected input"""
         # ProcessorInt expects int from upstream
         # SourceFloat outputs float
-        # Should raise ValueError due to type mismatch
-        with self.assertRaises(ValueError):
+        # Should raise TypeError due to type mismatch
+        with self.assertRaises(TypeError):
             self.processor_int.subscribe_to(self.source_float)
 
     def test_subscribe_multiple_matching_types_with_check_enabled(self):
@@ -539,7 +602,7 @@ class TestSubscribeToWithTypeChecking(unittest.TestCase):
         self.processor_int_float.subscribe_to(self.source_int)
 
         # Then try to subscribe to SourceStr (wrong type, should fail)
-        with self.assertRaises(ValueError):
+        with self.assertRaises(TypeError):
             self.processor_int_float.subscribe_to(self.source_str)
 
     def test_subscribe_generic_upstream_node_always_allowed(self):
@@ -565,7 +628,7 @@ class TestSubscribeToWithTypeChecking(unittest.TestCase):
         """Test subscribe_to with type checking disabled allows type mismatches"""
         # Create processor with type checking disabled
         processor_no_check = TestSubscribeToWithTypeChecking.ProcessorInt(
-            wait_on_no_upstream="error", check_upstream_types=False
+            wait_on_no_upstream="error", check_upstream_types="off"
         )
         # Should succeed even though types don't match
         processor_no_check.subscribe_to(self.source_float)
@@ -589,7 +652,7 @@ class TestSubscribeToWithTypeChecking(unittest.TestCase):
 
         # Test 2: Optional[int] upstream -> int downstream
         # SHOULD FAIL: Optional[int] (Union[int, None]) should not match when only int is expected
-        with self.assertRaises(ValueError):
+        with self.assertRaises(TypeError):
             self.processor_int.subscribe_to(self.source_optional_int)
 
 
@@ -608,18 +671,18 @@ class TestDownstreamTypeDetection(unittest.TestCase):
     def setUp(self) -> None:
         super().setUp()
         self.typed_nodes_check: list[Node] = [
-            TestDownstreamTypeDetection.DirectTyped(check_downstream_type=True),
-            TestDownstreamTypeDetection.InheritedTyped(check_downstream_type=True),
+            TestDownstreamTypeDetection.DirectTyped(check_downstream_type="first"),
+            TestDownstreamTypeDetection.InheritedTyped(check_downstream_type="first"),
         ]
         self.typed_nodes_no_check: list[Node] = [
-            TestDownstreamTypeDetection.DirectTyped(check_downstream_type=False),
-            TestDownstreamTypeDetection.InheritedTyped(check_downstream_type=False),
+            TestDownstreamTypeDetection.DirectTyped(check_downstream_type="off"),
+            TestDownstreamTypeDetection.InheritedTyped(check_downstream_type="off"),
         ]
         self.generic_nodes: list[Node] = [
-            TestDownstreamTypeDetection.DirectGeneric(check_downstream_type=True),
-            TestDownstreamTypeDetection.DirectGeneric(check_downstream_type=False),
-            TestDownstreamTypeDetection.InheritedGeneric(check_downstream_type=True),
-            TestDownstreamTypeDetection.InheritedGeneric(check_downstream_type=False),
+            TestDownstreamTypeDetection.DirectGeneric(check_downstream_type="first"),
+            TestDownstreamTypeDetection.DirectGeneric(check_downstream_type="off"),
+            TestDownstreamTypeDetection.InheritedGeneric(check_downstream_type="first"),
+            TestDownstreamTypeDetection.InheritedGeneric(check_downstream_type="off"),
         ]
 
     def test_downstream_type_detection(self):
@@ -631,8 +694,8 @@ class TestDownstreamTypeDetection(unittest.TestCase):
                     # Should put data in without error
                     node._after_target("test_string", 0.0)
                 else:
-                    # Should raise ValueError due to type mismatch
-                    with self.assertRaises(ValueError):
+                    # Should raise TypeError due to type mismatch
+                    with self.assertRaises(TypeError):
                         node._after_target(12345, 0.0)
         for node, match_type in itertools.product(
             self.typed_nodes_no_check, [True, False]
@@ -652,7 +715,7 @@ class TestDownstreamTypeDetection(unittest.TestCase):
         class NodeWithOptionalDownstream(Node[int, str | None]):
             pass
 
-        node = NodeWithOptionalDownstream(check_downstream_type=True)
+        node = NodeWithOptionalDownstream(check_downstream_type="first")
 
         # Should accept str value (str is part of Optional[str])
         node._after_target("test_string", 0.0)
@@ -663,7 +726,7 @@ class TestDownstreamTypeDetection(unittest.TestCase):
         self.assertIn(1.0, node._data)
 
         # Should reject int value (int is not part of Optional[str])
-        with self.assertRaises(ValueError):
+        with self.assertRaises(TypeError):
             node._after_target(123, 2.0)
 
 

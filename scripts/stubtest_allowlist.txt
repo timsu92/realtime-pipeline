@@ -1,0 +1,8 @@
+# stubtest cannot compare a module-level TypeVarTuple ("is an unknown mypy node").
+realtime_pipeline.realtime_pipeline.UpstreamT
+# mypy reads a Literal of several values as a Union of Literals, but at runtime it
+# is a single Literal alias, so stubtest reports "is not a Union".
+realtime_pipeline.realtime_pipeline.TypeCheckLevel
+realtime_pipeline.realtime_pipeline.WaitPolicy
+# A forward reference to Node, so a string at runtime but an alias in the stub.
+realtime_pipeline.realtime_pipeline._AnyNode

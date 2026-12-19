@@ -7,7 +7,7 @@ from typing import Any, NoReturn
 
 import realtime_pipeline
 from realtime_pipeline import MISSING, Missing, Node
-from tests.harness import Recorder, Run, received, silent, source
+from tests.harness import AnyNode, Recorder, Run, received, silent, source
 
 
 class TestSentinel(unittest.TestCase):
@@ -25,7 +25,7 @@ class TestSentinel(unittest.TestCase):
         self.assertIs(Missing(), MISSING)
 
 
-def first_call(node: Node[*tuple[Any, ...], Any], recorder: Recorder) -> Any:
+def first_call(node: AnyNode, recorder: Recorder) -> Any:
     """Runs a node without upstreams and returns the first arguments its target got."""
     with Run(node) as run:
         recorder.called.wait(2.0)
@@ -146,7 +146,7 @@ class TestSilentUpstreams(unittest.TestCase):
 
     def run_with(
         self,
-        node: Node[*tuple[Any, ...], Any],
+        node: AnyNode,
         recorder: Recorder,
         producing: Any,
         *silent_ups: Any,
@@ -240,7 +240,7 @@ class TestSilentUpstreams(unittest.TestCase):
 
 class TestRuntimeCheck(unittest.TestCase):
     def run_until_called_or_failed(
-        self, node: Node[*tuple[Any, ...], Any], recorder: Recorder
+        self, node: AnyNode, recorder: Recorder
     ) -> list[BaseException]:
         with Run(node) as run:
             run.wait_for(recorder)

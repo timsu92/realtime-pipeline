@@ -7,10 +7,10 @@ from collections.abc import Sequence
 from typing import Any, NamedTuple, Unpack
 
 from realtime_pipeline import Node
-from tests.harness import PipelineRun
+from tests.harness import AnyNode, PipelineRun
 
 
-def declaring(output_type: Any) -> Node[*tuple[Any, ...], Any]:
+def declaring(output_type: Any) -> AnyNode:
     """An upstream that declares `output_type` and is never started."""
     return Node[output_type](wait_on_no_upstream="ignore")
 
@@ -314,15 +314,13 @@ class TestMissingDownstreamType(unittest.TestCase):
         Node[int, *tuple[str, ...], None]
 
 
-def subscribed(node: Node[*tuple[Any, ...], Any]) -> Node[*tuple[Any, ...], Any]:
+def subscribed(node: AnyNode) -> AnyNode:
     """Subscribes `node` to an untyped upstream, computing its expected types."""
     node.subscribe_to(Node(target=lambda: None, wait_on_no_upstream="ignore"))
     return node
 
 
-def run_once(
-    node: Node[*tuple[Any, ...], Any], value: Any
-) -> tuple[list[BaseException], list[Any]]:
+def run_once(node: AnyNode, value: Any) -> tuple[list[BaseException], list[Any]]:
     """Feeds `value` from an untyped source through `node` into a recorder.
 
     Returns the exceptions raised in the nodes' threads and what the recorder received.

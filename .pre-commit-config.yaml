@@ -30,8 +30,8 @@ repos:
       # Fails when it rewrites the stub; re-add the stub and commit again.
       - id: gen-stub
         name: regenerate realtime_pipeline.pyi
-        entry: uv run python scripts/gen_stub.py
-        language: system
-        # pyproject.toml and uv.lock pin stubgen (mypy) and ruff, which shape the stub.
-        files: ^(src/realtime_pipeline/realtime_pipeline\.pyi?|scripts/gen_stub\.py|pyproject\.toml|uv\.lock)$
+        entry: python scripts/gen_stub.py
+        language: python
+        additional_dependencies: ["mypy==2.5.0", "ruff==0.17.7"]
+        files: ^(src/realtime_pipeline/realtime_pipeline\.pyi?|scripts/gen_stub\.py|pyproject\.toml|uv\.lock|\.pre-commit-config\.yaml)$
         pass_filenames: false

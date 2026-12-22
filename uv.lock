@@ -997,7 +997,7 @@ dev = [
     { name = "pre-commit", specifier = ">=3.2.0" },
     { name = "pyright", specifier = ">=1.1.414" },
     { name = "realtime-pipeline", extras = ["progress"] },
-    { name = "ruff", specifier = ">=0.17.8" },
+    { name = "ruff", specifier = ">=0.17.7" },
     { name = "sortedcontainers-stubs", specifier = ">=2.4.3" },
     { name = "vermin", specifier = ">=1.6.0" },
 ]

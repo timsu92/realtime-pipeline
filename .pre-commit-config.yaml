@@ -3,13 +3,13 @@ default_stages:
   - post-merge
 repos:
   - repo: https://github.com/netromdk/vermin
-    rev: v1.9.2
+    rev: v1.9.3
     hooks:
       - id: vermin
         args: ["src"] # other configs are in vermin.conf
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.7
+    rev: v0.17.8
     hooks:
       # linter
       - id: ruff-check
@@ -18,7 +18,7 @@ repos:
         args: ["--verbose"]
 
   - repo: https://github.com/commitizen-tools/commitizen
-    rev: v4.20.1
+    rev: v4.20.6
     hooks:
       - id: commitizen
       - id: commitizen-branch
@@ -32,6 +32,6 @@ repos:
         name: regenerate realtime_pipeline.pyi
         entry: python scripts/gen_stub.py
         language: python
-        additional_dependencies: ["mypy==2.5.0", "ruff==0.17.7"]
+        additional_dependencies: ["mypy==2.5.0", "ruff==0.17.8"]
         files: ^(src/realtime_pipeline/realtime_pipeline\.pyi?|scripts/gen_stub\.py|pyproject\.toml|uv\.lock|\.pre-commit-config\.yaml)$
         pass_filenames: false

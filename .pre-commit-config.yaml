@@ -32,6 +32,6 @@ repos:
         name: regenerate realtime_pipeline.pyi
         entry: python scripts/gen_stub.py
         language: python
-        additional_dependencies: ["mypy==2.5.0", "ruff==0.17.7"]
+        additional_dependencies: ["mypy==2.5.0", "ruff==0.17.8"]
         files: ^(src/realtime_pipeline/realtime_pipeline\.pyi?|scripts/gen_stub\.py|pyproject\.toml|uv\.lock|\.pre-commit-config\.yaml)$
         pass_filenames: false

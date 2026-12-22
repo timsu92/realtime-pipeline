@@ -54,7 +54,7 @@ build-backend = "uv_build"
 dev = [
     "commitizen>=4.8.3",
     "pre-commit>=3.2.0",
-    "ruff>=0.17.7",
+    "ruff>=0.17.8",
     "vermin>=1.6.0",
     "sortedcontainers-stubs>=2.4.3",
     "realtime-pipeline[progress]",

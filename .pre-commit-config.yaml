@@ -18,7 +18,7 @@ repos:
         args: ["--verbose"]
 
   - repo: https://github.com/commitizen-tools/commitizen
-    rev: v4.20.6
+    rev: v4.21.1
     hooks:
       - id: commitizen
       - id: commitizen-branch
